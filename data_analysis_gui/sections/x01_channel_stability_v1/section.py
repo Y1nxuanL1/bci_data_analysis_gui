@@ -33,6 +33,8 @@ from ...core import behavior
 from ...core import style
 from ...core.catalog import day_config_path, day_folder
 from ...core.channels import draw_channel_map, read_channel_config
+from ...core.filters import direction_tuning_cohort
+from ...core import run_axis
 from ..base import AnalysisContext, Param, Section, SectionResult, new_figure
 from ..s02_channel_max_count_v1.section import code_stats
 
@@ -254,8 +256,9 @@ class ChannelStability(Section):
                                       median_hz=float(median), q3_hz=float(q3)))
         tuning_rows = []
         success_rows = behavior.run_success_summaries(sessions)
-        for session, cohort, row in zip(sessions, ctx.cohorts, activity_rows):
+        for session, row in zip(sessions, activity_rows):
             ctx.check_cancel()
+            cohort = direction_tuning_cohort(session, ctx.criteria)
             counts = tuning_counts(cohort.window_rates, cohort.directions)
             tuning_rows.append(dict(session=row['session'], date=session.recording.date,
                                     transmitted=row['transmitted'], **counts))
@@ -263,7 +266,8 @@ class ChannelStability(Section):
             row.update(success)
         result.add_figure('Electrode Activity and Direction Tuning', self.activity(tuning_rows), method=(
             'One bar per selected session. Active channels have nonzero across-trial SD of '
-            'the mean firing rate in the configured analysis window, after the topbar trial filter and removal '
+            'the mean firing rate from trial start + 0.1 s to the earlier of trial end and start + 1.2 s, '
+            'after trial and neural coverage checks in that window and removal '
             'of nonfinite trials. Direction-tuned channels are the subset with q < 0.05 by one-way ANOVA '
             'across direction groups and Benjamini–Hochberg correction over the active channels of that session. '
             'No fixed minimum trial-count threshold is imposed. Across-trial variability requires two finite trials. '
@@ -709,7 +713,10 @@ class ChannelStability(Section):
         map_width = map_height * cols / rows
         grid_width = n * (map_width + .18)
         width = max(297 / 25.4, grid_width + 4.4)
-        bottom = 2.15
+        table_rows = [run_axis.recording_row(text) for text in labels] if run_axis.enabled() else []
+        if table_rows:
+            fields, cells = run_axis.run_columns(table_rows)
+        bottom = .19 * len(fields) + .3 if table_rows else 2.15
         height = map_height + bottom + .55
         fig = new_figure(width, height)
         fig.set_layout_engine(None)
@@ -731,13 +738,18 @@ class ChannelStability(Section):
             label = 'Log(1 + rate in Hz)'
         image = None
         ids = np.arange(1, C.N_ELECTRODES + 1)
+        map_centers = []
         for k in range(n):
             ax = fig.add_subplot(grid[0, k])
             image = draw_channel_map(ax, ids, values[k], layout=layout, cmap=cmap, norm=norm,
                                      colorbar=False, show_labels=(k == 0))
-            ax.text(.5, -.015, X.single_line_recording_label(labels[k]), transform=ax.transAxes, fontsize=7.5,
-                    rotation=45, rotation_mode='anchor', ha='right', va='top', fontstyle='normal',
-                    color=X.session_label_color(labels[k]))
+            if not table_rows:
+                ax.text(.5, -.015, X.single_line_recording_label(labels[k]), transform=ax.transAxes, fontsize=7.5,
+                        rotation=45, rotation_mode='anchor', ha='right', va='top', fontstyle='normal',
+                        color=X.session_label_color(labels[k]))
+            else:
+                box = ax.get_position(original=True)
+                map_centers.append(box.x0 + box.width / 2)
             config = configs[k] if configs else {}
             if config.get('config_changed') or config.get('unverified_change'):
                 ax.annotate('', xy=(.5, 1.004), xytext=(.5, 1.03), xycoords='axes fraction',
@@ -766,6 +778,11 @@ class ChannelStability(Section):
                    bbox_to_anchor=(right + .12 / width, .55 if q == 'max_code' else .36),
                    frameon=False, fontsize=8)
         fig.suptitle(f'{label} by Session', y=.995, fontsize=11)
+        if table_rows:
+            table = fig.add_axes([left, .16 / height, right-left, .19 * len(fields) / height])
+            positions = (np.asarray(map_centers) - left) / (right-left) * n - .5
+            table.set_xlim(-.5, n-.5)
+            run_axis.draw_table(table, positions, table_rows, fields, cells)
         return fig
 
 

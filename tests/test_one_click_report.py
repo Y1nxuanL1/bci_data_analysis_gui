@@ -10,7 +10,7 @@ from data_analysis_gui import config as C
 from data_analysis_gui.core.catalog import Recording
 from data_analysis_gui.core.filters import TrialFilter
 from data_analysis_gui.gui.task_queue import TaskQueue
-from data_analysis_gui.reporting import CATEGORIES, SPATIAL_CATEGORIES, report_plan
+from data_analysis_gui.reporting import CATEGORIES, SPATIAL_CATEGORIES, filter_report_recordings, report_plan
 from data_analysis_gui.sections.base import SectionResult, new_figure
 
 
@@ -35,6 +35,63 @@ def report_request(tmp_path, monkeypatch):
                    jobs=[dict(section=s.id, version=s.version, recordings=[str(r.path) for r in recs],
                               params=s.resolve_params(raw)) for s, recs, raw in jobs])
     return request, recordings
+
+
+def test_report_default_requires_xdf_and_keeps_exactly_fifty_trials(tmp_path, monkeypatch):
+    from data_analysis_gui.core import behavior
+    from data_analysis_gui.core.session import Session
+
+    recordings = []
+    for run in ('049', '050', '051'):
+        path = tmp_path / f'run-{run}-Grid-offline' / 'recording.xdf'
+        path.parent.mkdir()
+        if run != '051':
+            path.touch()
+        recordings.append(Recording(path, path.name, '2026-11-23', 'grid', False, run))
+
+    monkeypatch.setattr(Session, 'load', staticmethod(lambda recording: recording))
+    monkeypatch.setattr(behavior, 'collect',
+                        lambda recording: ([None] * int(recording.run), 'XDF event markers', None))
+
+    selected, excluded = filter_report_recordings(recordings)
+
+    assert selected == [recordings[1]]
+    assert [item['reason'] for item in excluded] == ['Trial 数不足 50', '没有可用 XDF']
+
+
+def test_report_run_table_aligns_with_data_and_map_columns():
+    import numpy as np
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+
+    from data_analysis_gui.core.crossday import recording_ticks
+    from data_analysis_gui.core.run_axis import report_run_axes
+    from data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
+
+    positions = range(4)
+    labels = [f'11-{23 + i // 2} · offline · Grid · run-{i + 1:03d}-Grid-offline' for i in positions]
+    with report_run_axes([]):
+        fig = new_figure(10, 6)
+        ax = fig.subplots()
+        ax.plot(positions, positions)
+        recording_ticks(ax, positions, labels)
+        fig.supxlabel('Caption below the table')
+        canvas = FigureCanvasAgg(fig)
+        canvas.draw()
+        renderer = canvas.get_renderer()
+        table, = ax.child_axes
+        assert fig._supxlabel.get_window_extent(renderer).y1 < table.get_window_extent(renderer).y0
+        assert [label.get_text() for label in ax.get_xticklabels()] == []
+        np.testing.assert_allclose(
+            [table.transData.transform((i, 0))[0] for i in positions],
+            [ax.transData.transform((i, 0))[0] for i in positions],
+        )
+
+        fig = SECTION.maps(None, {'max': np.zeros((4, 1024))}, labels, {'map_quantity': 'max_code'})
+        FigureCanvasAgg(fig).draw()
+        *map_axes, table = fig.axes
+        for panel, cell in zip(map_axes, [text for text in table.texts if text.get_position()[1] == 1]):
+            center = panel.transAxes.transform((.5, 0))[0]
+            assert table.transData.transform(cell.get_position())[0] == pytest.approx(center)
 
 
 def test_report_plan_and_queue_keep_one_frozen_report(report_request):

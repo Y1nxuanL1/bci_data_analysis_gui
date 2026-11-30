@@ -1,7 +1,8 @@
 """Sixty-second active-time throughput and per-run distributions of those windows."""
 from collections import defaultdict
+from contextlib import contextmanager
+from contextvars import ContextVar
 import math
-from itertools import groupby
 import json
 from pathlib import Path
 
@@ -16,6 +17,8 @@ from . import co8_bps
 
 WINDOW_SECONDS = 60.0
 STEP_SECONDS = 1.0
+REPORT_SAMPLING = 'trial_end'
+_sampling = ContextVar('rolling_bps_sampling', default='one_second')
 METHOD = (
     'Trailing 60 seconds of accumulated active attempt time, step 1 second. '
     'ITI, block breaks and feedback excluded; dwell, failed attempts and unfinished attempt time included. '
@@ -31,6 +34,31 @@ METHOD = (
 )
 
 
+@contextmanager
+def report_sampling():
+    token = _sampling.set(REPORT_SAMPLING)
+    try:
+        yield
+    finally:
+        _sampling.reset(token)
+
+
+def sampling_mode():
+    return _sampling.get()
+
+
+def sampling_step():
+    return None if sampling_mode() == REPORT_SAMPLING else STEP_SECONDS
+
+
+def method():
+    if sampling_mode() != REPORT_SAMPLING:
+        return METHOD
+    return METHOD.replace('step 1 second', 'sampled at trial completion').replace(
+        'Long runs start at 60s with a strict 1s grid.',
+        'Long runs first sample at the first trial completion at or after 60s.')
+
+
 def methods(mode):
     if mode == 'grid':
         return [('bps', 'BPS = C × log₂(N) / T')]
@@ -44,7 +72,7 @@ def run_key(recording):
 
 
 def windows(trials, mode, *, session='', date='', run=''):
-    """Trailing active-time windows on a strict 1s grid; short runs use bits/T.
+    """Trailing active-time windows; short runs use bits/T.
 
     Outcomes contribute only when completed in (left, right]. In-progress attempt
     time contributes to T, never its future outcome. Partial coverage uses bits/T.
@@ -67,18 +95,21 @@ def windows(trials, mode, *, session='', date='', run=''):
         previous = index
     if segment:segments.append(segment)
     rows = []
+    trial_sampled = sampling_mode() == REPORT_SAMPLING
     short_run = len(segments) == 1 and len(segments[0]) == len(ordered) and active_elapsed < WINDOW_SECONDS-1e-9
     for segment_id, segment in enumerate(segments):
         origin, stop = segment[0][1], segment[-1][2]
         length = stop-origin
+        starts = np.array([r[1] for r in segment]);stops = np.array([r[2] for r in segment])
         if length < WINDOW_SECONDS-1e-9:
             if not short_run:continue
-            ends = [length]
+            ends = [stop]
+        elif trial_sampled:
+            ends = stops[stops - origin >= WINDOW_SECONDS-1e-9]
         else:
-            ends = np.arange(WINDOW_SECONDS, length+1e-9, STEP_SECONDS)
-        starts = np.array([r[1] for r in segment]);stops = np.array([r[2] for r in segment])
-        for relative_end in ends:
-            right = origin+relative_end;cut = max(origin, right-WINDOW_SECONDS);seconds = right-cut
+            ends = origin + np.arange(WINDOW_SECONDS, length+1e-9, STEP_SECONDS)
+        for right in ends:
+            cut = max(origin, right-WINDOW_SECONDS);seconds = right-cut
             a = int(np.searchsorted(stops, cut+1e-9, side='right'))
             b = int(np.searchsorted(starts, right-1e-9, side='left'))
             overlapping = segment[a:b]
@@ -104,10 +135,12 @@ def windows(trials, mode, *, session='', date='', run=''):
             else:values['bps'] = values['fitts_bps']
             rows.append(dict(session=session, date=date, run_key=run or session,
                 trial_start=overlapping[0][3], trial_end=overlapping[-1][3], window_trials=len(completed),
-                window_attempts=len(overlapping),window_seconds=WINDOW_SECONDS,step_seconds=STEP_SECONDS,
+                window_attempts=len(overlapping),window_seconds=WINDOW_SECONDS,step_seconds=sampling_step(),
+                sampling=sampling_mode(),
                 effective_window_seconds=seconds,window_ratio=seconds/WINDOW_SECONDS,
                 partial_window=seconds<WINDOW_SECONDS-1e-9,
-                terminal_fractional_step=not math.isclose(relative_end,round(relative_end),abs_tol=1e-9),
+                terminal_fractional_step=(not trial_sampled and
+                    not math.isclose(right-origin, round(right-origin), abs_tol=1e-9)),
                 window_start_active_s=cut,window_end_active_s=right,segment_id=segment_id,
                 partial_first_trial=overlapping[0][1]<cut-1e-9,
                 partial_last_trial=overlapping[-1][2]>right+1e-9,
@@ -193,7 +226,8 @@ def rolling_figure(rows, mode, title):
         ax.grid(axis='y', alpha=.23)
     axes[-1].set_xlabel('Accumulated active attempt time (min; 60 s trailing window)')
     fig.suptitle(title)
-    fig.supxlabel('60s window · 1s step · partial windows: bits / actual seconds · star = session peak', fontsize=8)
+    sample_label = 'each trial end' if sampling_mode() == REPORT_SAMPLING else '1s step'
+    fig.supxlabel(f'60s window · {sample_label} · partial windows: bits / actual seconds · star = session peak', fontsize=8)
     return fig
 
 
@@ -231,8 +265,10 @@ def _grid_config_cells(row):
         nearby = False if nearby is None else nearby
     radius = fields['nearby_radius']
     assist = fields['bci_target_assist_speed']
+    dwell = fields['dwell_s']
     return (
         run, multiplier(fields['joystick_gain'], .012), multiplier(fields['bci_velocity_scale'], 1.),
+        f'{dwell:g}' if isinstance(dwell, (int, float)) and math.isfinite(dwell) else '—',
         switch(next_target),
         f'{2*radius+1}×{2*radius+1}' if nearby is True and radius in (1, 2, 3) else switch(nearby),
         f'{assist:g}' if fields['bci_target_assist_enabled'] is True and isinstance(assist, (int, float))
@@ -245,40 +281,47 @@ def _grid_date_label(date):
     return f'{value[4:6]}.{value[6:8]}' if len(value) == 8 and value.isdigit() else str(date)
 
 
-def _grid_run_table(ax, ttt_ax, table, rows, show_assist):
-    fields = ['Date', 'Run #', 'Cursor Speed', 'BC Speed', 'Next Target', 'Nearby Target']
+def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language):
+    from ...core.run_axis import draw_table
+
+    fields = ['日期', '实验编号', '光标速度']
+    if online:
+        fields.append('脑控速度')
+    fields.extend(['停留时间', '下一目标', '邻近目标'])
     if show_assist:
-        fields.append('Assist Speed')
-    table.set_yticks(range(len(fields)), fields)
-    table.set_ylim(len(fields)-.5, -.5)
-    table.tick_params(axis='both', length=0)
-    table.spines[:].set_visible(False)
-    table.tick_params(axis='x', labelbottom=False)
-    for y in range(len(fields)+1):
-        table.axhline(y-.5, color='#dbe3eb', lw=.7)
-    phase_starts = []
-    for date, group in groupby(enumerate(rows), key=lambda item: item[1]['date']):
-        indices = [i for i, _ in group]
-        left, right = indices[0]-.5, indices[-1]+.5
-        center = (left+right)/2
-        shade = '#eaf1f7' if len(phase_starts) % 2 == 0 else '#f4f7fa'
-        table.axvspan(left, right, color=shade, zorder=0, ec='none')
-        table.text(center, 0, _grid_date_label(date), ha='center', va='center', fontsize=10, fontweight='bold')
-        phase_starts.append(left)
-    for i, row in enumerate(rows):
-        for y, value in enumerate(_grid_config_cells(row)[:len(fields)-1], 1):
-            table.text(i, y, value, ha='center', va='center', fontsize=9,
-                       fontweight='bold' if y == 1 else 'normal')
-    for boundary in phase_starts[1:]:
-        for item in (ax, ttt_ax, table):
+        fields.append('辅助速度')
+    if language == 'en':
+        translations = dict(zip(
+            ('日期', '实验编号', '光标速度', '脑控速度', '停留时间', '下一目标', '邻近目标', '辅助速度'),
+            ('Date', 'Experiment #', 'Cursor Speed', 'BC Speed', 'Dwell Time', 'Next Target', 'Nearby Target', 'Assist Speed'),
+        ))
+        fields = [translations[field] for field in fields]
+    cells = []
+    for row in rows:
+        run, cursor, bc, dwell, next_target, nearby, assist = _grid_config_cells(row)
+        values = [run, cursor]
+        if online:
+            values.append(bc)
+        values.extend([dwell, next_target, nearby])
+        if show_assist:
+            values.append(assist)
+        cells.append(values)
+    if not rows:
+        table.axis('off')
+        return
+    for boundary in draw_table(table, range(len(rows)), rows, fields, cells):
+        for item in (ax, ttt_ax):
             item.axvline(boundary, color='#a6b6c4', linestyle='--', lw=.85, zorder=1)
 
 
-def grid_run_figure(rows, *, online=True, show_assist=None):
+def grid_run_figure(rows, *, online=True, show_assist=None, language='zh'):
     """BPS and TTT panels with a shared date and run-configuration axis."""
     title = 'Online Grid Run Rolling BPS Summary'
-    fig = new_figure(max(12, 1.6 + .48*len(rows)), 8.4)
-    bps_ax, ttt_ax, table_ax = fig.subplots(3, 1, sharex=True, gridspec_kw={'height_ratios': [3.4, 3.4, 1.55]})
+    show_assist = online if show_assist is None else show_assist
+    extra_rows = int(online) + int(show_assist)
+    fig = new_figure(max(12, 1.6 + .48*len(rows)), 8.4 + .26*extra_rows)
+    bps_ax, ttt_ax, table_ax = fig.subplots(3, 1, sharex=True, gridspec_kw={
+        'height_ratios': [3.4, 3.4, 1.55 + .26*extra_rows]})
     axes = (bps_ax, ttt_ax)
     x = np.arange(len(rows))
     for ax, is_time in zip(axes, (False, True)):
@@ -319,7 +362,7 @@ def grid_run_figure(rows, *, online=True, show_assist=None):
     bps_ax.set_xlim(-.5, len(rows)-.5)
     for ax in axes:
         ax.tick_params(axis='x', bottom=False, labelbottom=False)
-    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online if show_assist is None else show_assist)
+    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online, show_assist, language)
     fig.suptitle(f'{"Online" if online else "Offline"} Grid · BPS and Time to Target by Run')
     return title, fig
 
@@ -364,10 +407,15 @@ def run_figure(rows, mode, *, peak=False, online=True):
         ax.set(title=label, ylabel='bits/s')
         ax.grid(axis='y', alpha=.23)
         ax.margins(y=.25)
-    recording_ticks(axes[-1], x, [r['run'] for r in rows], fontsize=8)
+    from ...core import run_axis
+    if run_axis.enabled() and rows:
+        run_axis.table_axis(axes[-1], x, [dict(row, task='CO8', online=online) for row in rows])
+    else:
+        recording_ticks(axes[-1], x, [r['run'] for r in rows], fontsize=8)
     axes[-1].set_xlabel('Run')
     fig.suptitle(title)
-    fig.supxlabel('60s window · 1s step · partial windows normalized by actual coverage · ITI and feedback excluded', fontsize=8)
+    sample_label = 'each trial end' if sampling_mode() == REPORT_SAMPLING else '1s step'
+    fig.supxlabel(f'60s window · {sample_label} · partial windows normalized by actual coverage · ITI and feedback excluded', fontsize=8)
     if combined:
         fig.supxlabel('BPS = C × log₂(N) / T · C = correct selections · T = 60 active attempt seconds, including timeouts; ITI excluded', fontsize=8)
     return title, fig

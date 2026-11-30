@@ -101,7 +101,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
   「停止当前」直接终止当前分析进程，之后继续执行等待任务；「清空待执行」只移除等待任务。任务队列窗口显示每项状态和进度，双击可核对提交时的设置；「日志」查看输出。关闭程序会停止当前任务并清空等待任务，队列不跨重启恢复；已完整保存的结果保留，中断的 partial 结果不作为有效缓存。
 - **标题栏**：`单记录分析 Single-session` / `跨记录分析 Cross-session`；`⚡ 一键计算 Compute All` 在后台运行当前模式下的全部分析项目
 - **跨记录一键报告**：勾选记录后点击「一键报告」，按数据与实验范式、通道稳定性、通讯稳定性、离线解码、在线 CO8 行为、在线 Grid 行为六类整理 PNG。原计算目录保持不变，额外副本保存到 `E:\AitBCI\data_analysis_gui_output\keaiduo\report\起始日期_结束日期_Nruns_v1`，同日期范围和run数量再次生成时递增版本。离线解码仅使用离线 CO8/Grid，在线行为仅使用对应在线记录；缺少某类记录时明确跳过，计算失败时保留可用图片并标记未完成。「报告文件夹」可打开最近生成的报告；`report.json` 记录所选记录、来源和生成状态。
-- **报告空间图**：X01 同时导出 default 电极 ID 网格与 physical 真实排列；真实排列采用 TS3.0_ChannelMap_Final.xlsx。新增 `07_方向调谐_S05` 和 `08_解码权重_S14`，均包含 `runs` 与 `summary_all_runs`。S05 输出 tuning 的 mean/median；S14 输出 |wx|、|wy|、norm 的 mean/median 和深度权重/二值事件率分布。支持 Electrode #、Depth、去掉 Shank1 的 7shank（保留2～8编号）。轴向距离取自最终工作簿；summary只包括本次勾选记录，缺测排除，未检验不当作未调谐。S14 沿用本报告 S10 参数独立拟合。
+- **报告空间图**：X01 同时导出 default 电极 ID 网格与 physical 真实排列；真实排列采用 TS3.0_ChannelMap_Final.xlsx。新增 `07_方向调谐_S05` 和 `08_解码权重_S14`，均包含 `runs` 与 `summary_all_runs`。S05 输出 tuning 的 mean 图；S14 输出 |wx|、|wy|、norm 的 mean/median 和深度权重/二值事件率分布。支持 Electrode #、Depth、去掉 Shank1 的 7shank（保留2～8编号）。轴向距离取自最终工作簿；summary只包括本次勾选记录，缺测排除，未检验不当作未调谐。S14 沿用本报告 S10 参数独立拟合。
   （单日：所选多份记录各自的全部单日 section，勾选全部记录选项则使用所有可见记录；跨天：当前勾选记录 × 全部跨天 section）。
   S08 需要通道配置 INI 或 Neuralinsight 日志、S11 只对 online 记录运行，不满足时自动跳过。计算期间可继续浏览，完成一项显示一项。
 - **Topbar · Preprocessing**：数据目录与数据类型（CO8 / Grid / CO8 online / Grid online）、
@@ -114,7 +114,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 - **结果查看**：每张图以 300 dpi PNG 预览（适应宽度 / 整页 / 100%，Ctrl+滚轮缩放、拖动平移），
   按钮打开 PNG / SVG / PDF / CSV、绘图数据表、「计算方式」和结果文件夹；另有 Summary 与统一的 Table View 标签页，所有结果表通过 Prev / Next 和下拉框切换，按需加载。
 
-一键报告默认在所勾选的记录中保留有可读 XDF 且 Trial 数严格大于 50 的 run。优先采用可匹配的行为 CSV，缺失或无效时按 XDF 事件中的完整 trial 计数。同一 run 的匹配 CSV 与 XDF 分段分别提供计数来源，有可用 CSV 时取 CSV 计数。报告的 `run_filter` 记录排除原因，每日 BGA 和控制对比也遵守筛选。需要恢复原选择方式时，取消一键报告的筛选勾选。
+一键报告默认在所勾选的记录中保留有可读 XDF 且 Trial 数至少为 50 的 run。优先采用可匹配的行为 CSV，缺失或无效时按 XDF 事件中的完整 trial 计数。同一 run 的匹配 CSV 与 XDF 分段分别提供计数来源，有可用 CSV 时取 CSV 计数。报告的 `run_filter` 记录排除原因，每日 BGA 和控制对比也遵守筛选。勾选「取消一键报告的 run 筛选」可恢复原选择方式。
 
 ## 计算与存储（优先读取存储结果，缺失时才计算）
 
@@ -211,6 +211,8 @@ S07 第三组图按八方向统计唯一偏好方向、方向内时间响应以�
 
 S05 和 S06 分别提供“全部通道 / 显著通道”两套 8×8 分页图：S05 为八方向平均 Hz±SEM 调谐曲线，S06 为每通道八方向 PSTH。全部通道按物理电极 ID，显著通道按当前 section 的 q、原始 p、电极 ID 排序；S06 使用自身时间响应显著性，不替换成方向 ANOVA。每个子图独立 y 范围且显示自身刻度，不能直接按图形高度比较跨通道幅度。每套在 GUI 占一个标签页，用 Prev/Next 翻页，支持每页导出及“整组 PDF”。
 
+S05 和 X01 的方向调谐从 trial 开始后 0.1 秒统计到 trial 结束或开始后 1.2 秒，以较早者为准。神经覆盖率按实际窗口校验。S10 可用 `until=acquire` 对照固定窗口，只使用命中前的完整速度 bin，trial 的神经覆盖检查窗口在 trial 结束处截断。
+
 S11 可通过 `online_model_dir` 指定保存的在线模型目录，留空时在当前 XDF 所在当天目录查找唯一更新 session。按实际 applied 日志加载初始与更新权重，核对窗口序号、神经计数、LSL 时间及在线输出后才关联；初始权重历史路径支持迁移到当天目录，亦可用 `initial_model_path` 显式指定。默认 `saved_position_feedback=recorded` 使用因果对齐的 XDF 位置反馈（最大年龄 `feedback_max_age=0.25` s），`decoded` 为仅 trial 起点位置初始化的全 KF 对照。所有实际模型、切换日志和 block 数据参与缓存签名，首图展示保存权重回放与记录输出的逐帧及分阶段误差；不做事后拟合或输出校正。当前支持 `model_type=position_velocity` 矩阵文件，不将其当作无状态 Madduri D/b 权重。原在线程序缺失时，图中明确标注重置/切换/后处理语义未验证，不能把高相关或高 R² 称为精确复现。2026-11-02 的 `keaiduo_1102_run003_512_lag6` 是训练命名，其日志与 `run-004_spike_online.xdf` 对应；`run-003` XDF 本身没有在线 decoder 流。
 
 S04 首图为两行三列 Overview，三列依次 PCA、UMAP、TDR：上排为 PC1–2、UMAP 方向、held-out TDR 方向平面；下排为样本内残差 PCA、同一 UMAP 按 block 着色、TDR 角度误差散点图。普通/残差 PC1/PC2 的解释方差直接写在各自轴标签，残差比例以重新标准化后的残差方差为分母；补充页新增逐折 held-out 残差 PCA，通道选择、β、标准化和 PCA 均仅在训练集拟合，不混合不同折坐标系。随后每种方法各一页详细主图；载荷、PCA held-out 投影、TDR 样本内及读出细节保留为 Supplementary。
@@ -299,9 +301,9 @@ S13保留原任务block成功率和到靶时间统计。所有BPS使用累计60�
 
 左边界trial只累计落在窗口内的耗时，选择结局按完成时刻计数。Grid仅画C×log₂(N)/60。CO8选择BPS采用同一T=60秒；Fitts保持其独立公式，用同一60秒范围内完整成功trial的难度/外向运动时间，边界不完整trial不参与Fitts。
 
-X08按run汇总60秒、step 1秒窗口的median/IQR和peak（整个run不足60秒时用实际全程窗口折算）；Grid采用横向A4比例上下两个子图并共用run横轴：上图为蓝色BPS分布及橙色peak，下图为橘色成功trial到靶时间median/IQR（秒），均保留数值标注。峰值明细导出有效时间范围、trial范围。已不再输出原先按block或整场计算的BPS图；成功率和到靶时间保持原统计口径。一键报告使用相同规则。
+单独运行 X08 时按 run 汇总 60 秒有效尝试时间窗口，以 1 秒步长采样。本地一键报告在每个 trial 结束时采样，从首个覆盖完整 60 秒的 trial 终点起统计 median/IQR 和 peak。整个 run 不足 60 秒时，仍按实际全程时长折算一次。Grid 用上下两个子图显示 BPS 和成功 trial 的到靶时间，峰值明细导出窗口时间和 trial 范围。
 
-一键报告追加离线行为目录 `09_离线行为_Grid_BPS_TTT` / `10_离线行为_CO8_BPS_TTT`：直接读取所选 run 的 trials.csv，可在日期范围报告中纳入无 XDF 的 run。每 run 输出 block 成功率/TTT、完整 60 秒有效任务时间窗口 BPS、成功 trial 的 TTT 分布；summary_all_runs 汇总各 run 的 BPS median/IQR/peak 和 TTT。空记录标为不可计算；不足 60 秒的整个 run 按实际时长 ratio 折算，长 run 从第 60 秒起按 1 秒步长滑动。电极位置图和 elec_index 统一为 1–128；Shank 保留 1–8，深度轴仍使用 µm。
+一键报告追加离线行为目录 `09_离线行为_Grid_BPS_TTT` / `10_离线行为_CO8_BPS_TTT`：直接读取所选 run 的 trials.csv，可在日期范围报告中纳入无 XDF 的 run。每 run 输出 block 成功率/TTT、完整 60 秒有效任务时间窗口 BPS、成功 trial 的 TTT 分布；summary_all_runs 汇总各 run 的 BPS median/IQR/peak 和 TTT。空记录标为不可计算；不足 60 秒的整个 run 按实际时长 ratio 折算，长 run 在覆盖完整窗口的各 trial 终点取样。电极位置图和 elec_index 统一为 1–128；Shank 保留 1–8，深度轴仍使用 µm。
 
 导出字号固定：分析图标题 18 pt、坐标及色条标签 14 pt、刻度与图例 11 pt，不随旧字号百分比叠加。记录/实验范式示意图（X00、Session Overview）保留原有样式，不套用此规则；长标题自动换行。PNG、SVG、PDF 和一键报告共用该导出规则。
 
@@ -311,7 +313,7 @@ X08按run汇总60秒、step 1秒窗口的median/IQR和peak（整个run不足60�
 
 缓存池先按 section 分类（`S05`、`S14`、`BGA`、`BPS_TTT` 等），再按 `日期_run编号_任务` 分类。每个 run 下按分析类型和输入/参数版本保存；版本内 `figures/` 存放图片，`data/` 存放 CSV、计算结果和绘图数据，`entry.json` 记录来源、参数和校验信息。打开该 run 的 `index.html` 可浏览图片并获取生成数据；`index.json` 提供机器可读索引。不同设置的版本分别保留，避免错误复用。
 
-X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内的正式编号 run，包含只有 CSV 的日期，默认排除 1116。蓝色圆点为脑控、橙色方点为离线摇杆；Grid 与 CO8 分开比较。BPS 采用共用 60 秒有效尝试时长、1 秒步长缓存；TTT 对成功 trial 仅计一次。一键报告新增 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs`，包含一张 Grid 与 CO8 共用横轴的全 run BPS / TTT 图、逐 run 统计 Excel、当天配置变化、全部字段完整配置对比（相同设置也保留），用日期/任务/run 和图编号对应。总图使用各任务原有 BPS 口径，CO8 采用 Neuralink-style，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出，支持 `AITBCI_ARTIFACT_NODE` / `AITBCI_ARTIFACT_MODULES` 路径覆盖。
+X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内的正式编号 run，包含只有 CSV 的日期，默认排除 1116。蓝色圆点为脑控、橙色方点为离线摇杆；Grid 与 CO8 分开比较。BPS 使用 60 秒有效尝试时间窗口，单独运行 X10 时按秒取样，一键报告时逐 trial 结束取样，并按采样方式缓存；TTT 对成功 trial 仅计一次。一键报告新增 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs`，包含一张 Grid 与 CO8 共用横轴的全 run BPS / TTT 图、逐 run 统计 Excel、当天配置变化、全部字段完整配置对比（相同设置也保留），用日期/任务/run 和图编号对应。总图使用各任务原有 BPS 口径，CO8 采用 Neuralink-style，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出，支持 `AITBCI_ARTIFACT_NODE` / `AITBCI_ARTIFACT_MODULES` 路径覆盖。
 
 ## Keaiduo 命名与配置审计
 
@@ -346,9 +348,13 @@ X10 Excel 将这些字段放在行为指标之前，保留完整配置，并按�
 
 ### 最终通道映射与逐日汇总
 
+Grid 的 BPS / TTT 图使用中文配置表头。离线图在「光标速度」下显示「停留时间」。在线图在「脑控速度」下显示停留时间。停留时间取各 run 的 `DWELL_TIME_SEC`。
+
+Shank 位点图从左到右显示 Shank 1–8，Electrode #1 在底部。BGA 图从左到右显示 PAD 表头 1–38，从上到下按 AK–A 编号为第 1–30 行，左下角 A1 为空。S1-1 是通道 223，对应左上区域的 PAD AJ1。
+
 GUI 默认从数据根目录的 `channel_layout/TS3.0_ChannelMap_Final.xlsx` 读取物理布局。一键报告要求此表并使用其总表的 Shank 和柄内位点，以及「Fanin芯片BGA位点对应」工作表的 BGA 位置。本机文件 SHA-256 为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec`，报告清单记录实际使用的校验值。物理位点按工作簿编号显示为 1–128，Shank 显示为 1–8。轴向图使用工作簿 Y 坐标距各 Shank 第一个位点的距离（µm），属于芯片几何坐标。GUI 中可显式选择其他布局进行对照。
 
-图中的 run 标签按单行显示，长横轴标签竖排。S05 和 S14 新增 `summary_by_day/YYYY-MM-DD`。同一 run 的多个 XDF 先合并到 run 均值，再按日期等权汇总。S05 仅汇总有效检验的二元显著性。S14 对每个日期、通道和权重指标，在至少 4 个有限 run 值且 IQR 大于 0 时剔除 1.5×IQR 界限之外的观测；`excluded_outliers.csv` 记录剔除项，`channel_statistics.csv` 提供均值、中位数和有效 run 数。
+一键报告中以 run 或录制为横轴的图，在绘图区下方用表格显示日期、实验编号和任务配置。表格每列与对应的 run 或录制对齐。S05 和 S14 新增 `summary_by_day/YYYY-MM-DD`。同一 run 的多个 XDF 先合并到 run 均值，再按日期等权汇总。S05 仅汇总有效检验的二元显著性。S14 对每个日期、通道和权重指标，在至少 4 个有限 run 值且 IQR 大于 0 时剔除 1.5×IQR 界限之外的观测；`excluded_outliers.csv` 记录剔除项，`channel_statistics.csv` 提供均值、中位数和有效 run 数。
 
 
 ### 中文图表导出验收

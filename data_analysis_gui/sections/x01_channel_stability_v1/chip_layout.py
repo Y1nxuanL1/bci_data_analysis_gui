@@ -22,6 +22,7 @@ def append_chip_layout(result, path=None, *, layout=None):
         for ch, (row, col) in enumerate(xy):
             ax.text(col, row, str(ch), ha='center', va='center', fontsize=5)
         ax.set(xlabel='BGA column', ylabel='BGA row', aspect='equal', title=TITLE)
+        ax.invert_yaxis()
         ax.legend(handles=[Line2D([], [], marker='o', linestyle='', color=color, label=f'Shank {i}')
                            for i, color in enumerate(SHANK_COLORS, 1)], ncol=8, loc='upper center',
                   bbox_to_anchor=(.5, -.06))

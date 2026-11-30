@@ -71,7 +71,7 @@ def _draw_run_behavior(out,data,mode,label,label_control,font_percent):
 def behavior_run_inputs(files,mode,label):
     from .report_run_pool import file_inputs,dependencies
     from .sections.s13_online_behavior_v1 import co8_bps
-    return dict(sources=file_inputs(files),mode=mode,label=label,
+    return dict(sources=file_inputs(files),mode=mode,label=label,sampling=rolling_bps.sampling_mode(),
         code=dependencies(_compute_run_behavior,behavior.__file__,rolling_bps.__file__,co8_bps.__file__))
 
 
@@ -140,8 +140,18 @@ def render_offline_behavior(work,folders,font_percent,send,*,online=False,includ
             save(fig,out/'Run_BPS_TTT_summary_exclude1116');write(out/'Run_BPS_TTT_summary_exclude1116.csv',filtered)
             ttt_sets.append(('_exclude1116',filtered))
         if mode=='centerout':
+            from .core import run_axis
             for suffix,time_rows in ttt_sets:
-                fig=new_figure(max(10,len(time_rows)*.6),5);ax=fig.subplots();x=np.arange(len(time_rows));ax.errorbar(x,[r['rt_median_s'] for r in time_rows],yerr=[[r['rt_median_s']-r['rt_q1_s'] for r in time_rows],[r['rt_q3_s']-r['rt_median_s'] for r in time_rows]],fmt='o-',capsize=3,color='#c25e00');ax.set_xticks(x,[r['run'] for r in time_rows],rotation=60,ha='right',fontsize=7);ax.set(ylabel='Time to target (s)',title=f'{label_control} CO8 | TTT median and IQR'+(' | excluding 1116' if suffix else ''));save(fig,out/('Run_TTT_summary'+suffix))
-    result=dict(folders=list(map(str,folders)),runs=summaries,sources=sources,pngs=exported,window_seconds=60,step_seconds=1,short_run_policy='ratio_actual_duration_only_if_entire_run_under_60s',method=rolling_bps.METHOD,scope=f'{label_control} behavior CSVs, including sessions without usable XDF; independent of neural trial filtering')
+                fig=new_figure(max(10,len(time_rows)*.6),5);ax=fig.subplots();x=np.arange(len(time_rows));ax.errorbar(x,[r['rt_median_s'] for r in time_rows],yerr=[[r['rt_median_s']-r['rt_q1_s'] for r in time_rows],[r['rt_q3_s']-r['rt_median_s'] for r in time_rows]],fmt='o-',capsize=3,color='#c25e00')
+                if run_axis.enabled():
+                    run_axis.table_axis(ax, x, [dict(row, task='CO8', online=online) for row in time_rows])
+                else:
+                    ax.set_xticks(x, [r['run'] for r in time_rows], rotation=60, ha='right', fontsize=7)
+                ax.set(ylabel='Time to target (s)',title=f'{label_control} CO8 | TTT median and IQR'+(' | excluding 1116' if suffix else ''))
+                save(fig,out/('Run_TTT_summary'+suffix))
+    result=dict(folders=list(map(str,folders)),runs=summaries,sources=sources,pngs=exported,window_seconds=60,
+                sampling=rolling_bps.sampling_mode(),step_seconds=rolling_bps.sampling_step(),
+                short_run_policy='ratio_actual_duration_only_if_entire_run_under_60s',
+                method=rolling_bps.method(),scope=f'{label_control} behavior CSVs, including sessions without usable XDF; independent of neural trial filtering')
     if folders:(work/('online_behavior_manifest.json' if online else 'offline_behavior_manifest.json')).write_text(json.dumps(storage.jsonable(result),ensure_ascii=False,indent=2),encoding='utf-8')
     return result

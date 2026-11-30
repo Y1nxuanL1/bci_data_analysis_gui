@@ -7,6 +7,8 @@
 T_TRIAL_START + 0.2 s 起切 10 个 100 ms bin（参数可改），所有数字都是 5 折时间顺序 block 交叉验证的 held-out 结果。
 速度解码固定为 Ridge 和 Vel-KF，均为本地实现。
 
+将「bin 截止」设为 `acquire` 时，仅使用截至首次命中的完整 bin。短 trial 的神经覆盖窗口在 trial 结束处截断，实际 bin 仍须通过速度数据质量检查。
+
 阅读约定：以下按 subplot 的位置/标题逐项说明；重复的方向、电极、decoder 或记录面板逐个适用对应条目，双轴/色条与主面板合并解释。质量标准区分配置阈值、统计证据与描述性限制，历史数值不作为通用合格线。
 
 ## 图 1：Velocity decoding overview

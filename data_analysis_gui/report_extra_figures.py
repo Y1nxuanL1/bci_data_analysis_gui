@@ -74,11 +74,11 @@ def shank_mapping(entry, report, out, copied, font_percent, save):
         return []
     layout = read_layout(report['layout_path'])
     xy, bga = layout['position'], layout['bga_position']
-    order = sorted(range(8), key=lambda s: np.median(bga[xy[:,1]==s,1]))
+    order = range(8)
     x_coords = {s:i for i,s in enumerate(order,1)}
     fig = new_figure(9, 24)
     ax = fig.subplots()
-    ax.set(xlim=(.15,8.45), ylim=(128.7,-2), ylabel='Electrode #')
+    ax.set(xlim=(.15,8.45), ylim=(-2,128.7), ylabel='Electrode #')
     ax.set_xticks(range(1,9), [f'Shank {s+1}' for s in order])
     ax.xaxis.tick_top()
     ax.set_yticks(ELECTRODE_SITE_TICKS)
@@ -90,7 +90,7 @@ def shank_mapping(entry, report, out, copied, font_percent, save):
                c=[SHANK_COLORS[s] for s in xy[:,1]], edgecolors='none')
     for ch,(site,shank) in enumerate(xy):
         ax.text(x_coords[shank]-.08, site+1, str(ch), ha='right', va='center', fontsize=7)
-    fig.suptitle('Shank electrode sites · BGA left-to-right order')
+    fig.suptitle('Shank electrode sites')
     fig.supxlabel(Path(layout['source']).name)
     image = out/'X01_Shank_Electrode_Site_Mapping_Final.png'
     save(fig, image, font_percent)

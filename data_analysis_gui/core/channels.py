@@ -78,7 +78,7 @@ def _final_layout(path, cells, bga_cells):
         col, row = match[1], int(match[2])
         if not 2 <= row <= 31 or not (col + '1' in bga_cells) or not bga_cells[col + '1'].isdigit() or not (value or '').isdigit():
             continue
-        col_index, channel = 39 - int(bga_cells[col + '1']), int(value)
+        col_index, channel = int(bga_cells[col + '1']), int(value)
         if not 0 <= channel < C.N_ELECTRODES or not 1 <= col_index <= 38 or bga[channel, 0] != -1:
             raise ValueError(f'最终映射表 BGA 位点无效：{address}')
         bga[channel] = (row - 1, col_index)

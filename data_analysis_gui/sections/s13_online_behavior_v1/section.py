@@ -98,7 +98,7 @@ class OnlineBehavior(Section):
         rolling_title = f'Online {behavior.TASK_LABELS[session.task_mode]} Rolling BPS'
         result.add_figure(rolling_title,
                           rolling_bps.rolling_figure(rolling, session.task_mode, f'{session.label} · 60-active-second rolling BPS'),
-                          method=rolling_bps.METHOD, data={'windows': rolling, 'peaks': daily})
+                          method=rolling_bps.method(), data={'windows': rolling, 'peaks': daily})
         result.tables.update(rolling_bps=rolling, rolling_bps_peaks=daily)
         for row in rows:
             for key in ('bps', 'neuralink_bps', 'wolpaw_bps', 'fitts_bps'):
@@ -106,7 +106,12 @@ class OnlineBehavior(Section):
         result.tables.update(block_metrics=rows, trials=trials)
         result.summary.update(recording=session.label, behavior_source=source,
                               **summarize(trials))
-        result.summary.update(bps_window_seconds=60, bps_step_seconds=1, bps_short_run_policy='ratio_actual_duration_only_if_entire_run_under_60s', bps_summary_statistic='median_of_60s_step1s_windows_or_short_run_ratio')
+        sampling = rolling_bps.sampling_mode()
+        sample_label = 'trial_end' if sampling == rolling_bps.REPORT_SAMPLING else 'step1s'
+        result.summary.update(bps_window_seconds=60, bps_step_seconds=rolling_bps.sampling_step(),
+                              bps_sampling=sampling,
+                              bps_short_run_policy='ratio_actual_duration_only_if_entire_run_under_60s',
+                              bps_summary_statistic=f'median_of_60s_{sample_label}_windows_or_short_run_ratio')
         for key, _ in rolling_bps.methods(session.task_mode):
             result.summary[key] = daily[0][f'{key}_median']
             result.summary[f'{key}_peak'] = daily[0][f'{key}_peak']

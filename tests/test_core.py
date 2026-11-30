@@ -3,7 +3,7 @@ import numpy as np
 from data_analysis_gui.core import analysis as A
 from data_analysis_gui.core.channels import column_tiers, id_grid, read_channel_config
 from data_analysis_gui.core.features import velocity_bins
-from data_analysis_gui.core.filters import TrialFilter, apply_filter
+from data_analysis_gui.core.filters import TrialFilter, apply_filter, direction_tuning_cohort
 from data_analysis_gui.core.synthetic import make_session
 
 
@@ -120,6 +120,26 @@ def test_velocity_bin_policy():
     assert 2 not in set(drop_trial.trial) and 2 in set(drop_bin.trial)
     assert not c.velocity_include[2] and 'velocity_cursor_gap' in c.velocity_audit['reasons'][2]
     assert drop_bin.n > drop_trial.n
+
+
+def test_direction_tuning_clips_short_trial_and_acquire_bins_stop_at_hit():
+    session = make_session(seed=8, n_blocks=2, miss_every=2)
+    short = next(row for row in session.trials if row['outcome'] == 'success')
+    short.update(duration=0.81, end=short['start'] + 0.81, acquire_time=0.77)
+    criteria = TrialFilter(success_only=False, overtime_enabled=False)
+    fixed = apply_filter(session, criteria)
+    assert short['trial_id'] not in fixed.trial_ids
+
+    tuning = direction_tuning_cohort(session, criteria)
+    idx = np.flatnonzero(tuning.trial_ids == short['trial_id'])[0]
+    expected, _ = session.window_mean_rates([short['start'] + 0.1], [short['end']])
+    np.testing.assert_allclose(tuning.window_rates[idx], expected[0])
+    assert 'too_fast' in tuning.rows[idx]['flags']
+
+    bins = velocity_bins(tuning, until='acquire')
+    assert idx in bins.trial
+    assert np.all(bins.time <= tuning.starts[bins.trial] + tuning.array('acquire_time')[bins.trial] + 1e-9)
+    assert any(row['outcome'] == 'miss' for row in tuning.rows)
 
 
 def test_no_layout_means_index_grid():

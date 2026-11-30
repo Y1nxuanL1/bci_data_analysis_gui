@@ -78,6 +78,7 @@ def bga_figure(layout,values,date,run,status):
         ax.text(x[ch],y[ch],str(ch),ha='center',va='center',fontsize=5.8,
                 color='white' if dark else '#17212B',zorder=4)
     ax.set(xlim=(.3,39.7),ylim=(.25,31.75),xlabel='BGA Col',ylabel='BGA Row',aspect='equal')
+    ax.invert_yaxis()
     ax.set_xticks(np.arange(1,39)+(np.arange(1,39)>=20),np.arange(1,39))
     ax.set_yticks(np.arange(1,31)+(np.arange(1,31)>=16),np.arange(1,31))
     ax.grid(color='#ECECEC',linewidth=.65);ax.set_axisbelow(True)

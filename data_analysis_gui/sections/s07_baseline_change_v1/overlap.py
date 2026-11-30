@@ -41,8 +41,6 @@ def collect(ctx):
     sources = ctx.params['_source_sections']
     p5, p6 = sources['s05']['params'], sources['s06']['params']
     direction_ctx = replace(ctx, params=p5)
-    if ctx.cohort.n < 16:
-        raise ValueError('S05 方向检验需要至少 16 个保留 trial')
     stats, x, dirs = channel_anova(direction_ctx)
     if len(x) < 16 or len(np.unique(dirs)) < 2:
         raise ValueError('S05 方向检验的有限 trial 或方向数不足')

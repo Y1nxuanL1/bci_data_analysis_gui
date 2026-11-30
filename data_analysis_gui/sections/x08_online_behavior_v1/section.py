@@ -88,7 +88,7 @@ class CrossOnlineBehavior(Section):
                 runs = rolling_bps.run_summary(rolling, mode, runs=rows, trials_by_run=trial_groups[mode])
                 for peak in ((None,) if mode == 'grid' else (False, True)):
                     title, fig = rolling_bps.run_figure(runs, mode, peak=peak)
-                    result.add_figure(title, fig, method=rolling_bps.METHOD,
+                    result.add_figure(title, fig, method=rolling_bps.method(),
                                       data={'runs': runs, 'windows': rolling})
                 result.tables[f'{task.lower()}_rolling_bps'] = rolling
                 result.tables[f'{task.lower()}_run_rolling_bps'] = runs

@@ -1,6 +1,6 @@
 """S05 v1 — per-channel one-way ANOVA over the eight directions.
 
-Window rates come from the topbar analysis window. BH-FDR runs within active
+Window rates come from the trial-bounded direction-tuning window. BH-FDR runs within active
 channels only (silent channels carry no testable signal). The optional
 gain-controlled ANOVA follows neural_behavior `tuning_curves.py`: each channel's
 rate is residualized on the trial's leave-one-out total array rate before the
@@ -16,12 +16,18 @@ from scipy import stats
 from ...core import analysis as A
 from ...core import style
 from ...core.channels import draw_channel_map, id_grid, layout_grid
+from ...core.filters import direction_tuning_cohort
 from ..base import AnalysisContext, Param, Section, SectionResult, new_figure
 
 
+def tuning_cohort(ctx: AnalysisContext):
+    return ctx.cached(('direction_tuning_cohort', id(ctx.cohort)),
+                      lambda: direction_tuning_cohort(ctx.session, ctx.criteria))
+
+
 def channel_anova(ctx: AnalysisContext):
-    """Shared with S01: plain ANOVA on window rates, cached per cohort."""
-    cohort = ctx.cohort
+    """Plain S05 ANOVA on trial-bounded window rates, cached per cohort."""
+    cohort = tuning_cohort(ctx)
     x = cohort.window_rates
     ok = np.isfinite(x).all(1)
     if ok.all():
@@ -73,7 +79,7 @@ class Anova(Section):
     )
 
     def run(self, ctx: AnalysisContext) -> SectionResult:
-        p, cohort, session = ctx.params, ctx.cohort, ctx.session
+        p, cohort, session = ctx.params, tuning_cohort(ctx), ctx.session
         result = SectionResult()
         if cohort.n < 16:
             result.tables['anova_channels'] = [dict(electrode=int(e), active=False, tested=False,
@@ -108,13 +114,12 @@ class Anova(Section):
 
         info = dict(st=st, q=q, sig=sig, active=active, preferred=preferred, depth=depth, mean_hz=mean_hz,
                     gain=gain, alpha=p['alpha'], n=len(x), dirs=dirs, x=x)
-        win = f'{cohort.criteria.window_start:g}–{cohort.criteria.window_end:g} s'
+        win = '0.1–1.2 s, clipped at trial end'
         banner = (f'{session.label} · {len(x)} trials · {int(active.sum())} active channels · window {win} · '
                   f'df = {st["df"][0]}, {st["df"][1]} · BH within active channels')
-        crit = cohort.criteria
         base_txt = (f'Input: per included trial ({len(x)} trials with neural frames), mean rate in Hz (spike count / '
                     f'frame duration, frame-weighted) of every stored channel in T_TRIAL_START + '
-                    f'[{crit.window_start:g}, {crit.window_end:g}) s. Active channels = nonzero across-trial SD '
+                    f'[0.1, min(trial duration, 1.2)) s. Active channels = nonzero across-trial SD '
                     f'({int(active.sum())}). Per channel one-way ANOVA of window rate on target direction (8 groups), '
                     f'df = ({st["df"][0]}, {st["df"][1]}); eta2 = SS_between / SS_total; p from the F distribution; '
                     f'q = Benjamini-Hochberg FDR over active channels only (inactive channels q = 1); significant = '

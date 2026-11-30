@@ -4,6 +4,7 @@ from matplotlib.lines import Line2D
 from matplotlib.ticker import PercentFormatter
 
 from ...core.crossday import OTHER_SESSION_STYLE, SESSION_STYLES, recording_labels, recording_ticks
+from ...core.run_axis import enabled as report_run_table_enabled
 from ..base import AnalysisContext, Param, Section, SectionResult, new_figure
 from ..shared_frame_loss import fpga_analysis, transmission_totals
 
@@ -35,7 +36,8 @@ class TransmissionStability(Section):
                              date=session.recording.date, session_type=session.recording.data_type,
                              **totals))
 
-        fig = new_figure(max(10, min(22, 4 + len(rows) * .55)), 7.8)
+        fig = new_figure(max(10, min(22, 4 + len(rows) * .55)),
+                         9.8 if report_run_table_enabled() else 7.8)
         axes = fig.subplots(2, 1, sharex=True)
         positions = np.arange(len(rows))
         dates = [row['date'] for row in rows]
@@ -72,8 +74,11 @@ class TransmissionStability(Section):
         axes[1].set_xlim(-.45, len(rows) - .55)
         handles = [Line2D([], [], linestyle='none', color=color, marker=marker, label=label)
                    for label, color, marker in styles.values()]
-        axes[0].legend(handles=handles, loc='lower center', bbox_to_anchor=(.5, 1.12),
-                       ncol=4, frameon=False, fontsize=9)
+        if report_run_table_enabled():
+            axes[0].legend(handles=handles, loc='upper center', ncol=4, frameon=False, fontsize=9)
+        else:
+            axes[0].legend(handles=handles, loc='lower center', bbox_to_anchor=(.5, 1.12),
+                           ncol=4, frameon=False, fontsize=9)
         fig.suptitle(f'Transmission quality across sessions · receive gap threshold > {1000 * threshold:g} ms')
         fig.supxlabel(
             'A  FPGA loss (%) = 100 × inferred missing frames / (FPGA-matched received frames + inferred missing frames).\n'

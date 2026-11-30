@@ -20,7 +20,8 @@ from .sections.base import new_figure
 
 
 REPORT_ROOT = C.default_output_root(C.DEFAULT_DATA_ROOT) / 'report'
-DEFAULT_REPORT_TRIAL_THRESHOLD = 50
+DEFAULT_REPORT_MIN_TRIALS = 50
+VELOCITY_SUMMARY_TRIAL_THRESHOLD = 50
 CATEGORIES = (
     '01_数据及实验范式示意图', '02_通道稳定性分析', '03_通讯稳定性分析',
     '04_离线解码分析', '05_在线脑控行为_CO8', '06_在线脑控行为_Grid',
@@ -37,8 +38,8 @@ def report_run_group(recording):
                      recording.run or recording.key))
 
 
-def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_TRIAL_THRESHOLD):
-    """Keep readable recordings from selected runs above the trial threshold."""
+def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_MIN_TRIALS):
+    """Keep readable recordings from selected runs with at least threshold trials."""
     from .core.behavior import collect
     from .core.session import Session
 
@@ -65,12 +66,12 @@ def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_TRIAL_THRESHOL
                 csv_counts[Path(source).resolve()] = len(trials)
         # A matched behavior CSV covers the run, including its XDF fragments.
         count = sum(csv_counts.values()) if csv_counts else marker_count
-        if readable and count > threshold:
+        if readable and count >= threshold:
             selected.extend(readable)
             if errors:
                 excluded.append(dict(run=group, trials=count, reason='跳过无法使用的 XDF', details=errors))
         else:
-            reason = f'Trial 数未超过 {threshold}' if readable else '没有可用 XDF'
+            reason = f'Trial 数不足 {threshold}' if readable else '没有可用 XDF'
             excluded.append(dict(run=group, trials=count, reason=reason, details=errors))
     return selected, excluded
 
@@ -161,7 +162,7 @@ def _save_png(fig, path, font_percent):
 def velocity_summary_entries(entries):
     return [
         entry for entry in entries
-        if (entry['record']['summary'].get('n_trials') or 0) > DEFAULT_REPORT_TRIAL_THRESHOLD
+        if (entry['record']['summary'].get('n_trials') or 0) > VELOCITY_SUMMARY_TRIAL_THRESHOLD
         and any(
             (value := entry['record']['summary'].get(f'{name}_r2_mean')) is not None and math.isfinite(value)
             for name in ('ridge', 'velocity_kf')
@@ -250,6 +251,7 @@ def assemble_report(report, entries, failures, font_percent, send):
     work = Path(tempfile.mkdtemp(prefix='.report_', dir=root))
     include_runs=bool(report.get('include_run_exports',False))
     from .report_run_pool import RunPool,link_file,dependencies
+    from .sections.s13_online_behavior_v1 import rolling_bps
     pool=RunPool(root/'individual_runs',refresh=bool(report.get('recompute')))
     manifest = dict(selection=report['recordings'], run_count=report.get('run_count'),
                     font_policy=dict(title_pt=18, axis_label_pt=14, tick_pt=11, schematics='preserve legacy style'),
@@ -258,6 +260,8 @@ def assemble_report(report, entries, failures, font_percent, send):
                     run_filter=report.get('run_filter'),
                     layout_path=report.get('layout_path'), layout_sha256=report.get('layout_sha256'),
                     include_run_exports=include_runs,
+                    run_axis='configuration_table',
+                    bps_sampling=rolling_bps.sampling_mode(),
                     skipped=report['skipped'], failures=failures, sources=[], complete=False,
                     methods={
                         'Velocity.png': 'S10 held-out mean x/y velocity R² from five chronological block folds '
@@ -373,6 +377,14 @@ def assemble_report(report, entries, failures, font_percent, send):
 
 
 def run_report(request, run_jobs, send):
+    from .core.run_axis import report_run_axes
+    from .sections.s13_online_behavior_v1.rolling_bps import report_sampling
+
+    with report_run_axes(request['report']['recordings']), report_sampling():
+        return _run_report(request, run_jobs, send)
+
+
+def _run_report(request, run_jobs, send):
     request = dict(request)
     from .core.channels import read_layout
     layout = read_layout(C.DEFAULT_LAYOUT_XLSX)
@@ -413,6 +425,7 @@ def run_report(request, run_jobs, send):
 
         part = dict(request, jobs=[job])
         part.pop('report', None)
+        part['report_run_axis'] = True
         run_jobs(part, receive)
     folder = assemble_report(report, entries, failures, request.get('font_percent', DEFAULT_FONT_PERCENT), progress)
     if failures:

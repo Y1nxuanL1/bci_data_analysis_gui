@@ -95,7 +95,7 @@ function point(parent, record, view) {
     dot.setAttribute("aria-hidden","true");
     button.appendChild(dot);
   } else {
-    button.style.gridRow = 31-row;
+    button.style.gridRow = row;
     button.style.gridColumn = col+1;
   }
   button.addEventListener("click",()=>select(channel,view));
@@ -109,13 +109,13 @@ for(const s of order){
   heading.style.color="#253d4d";
   heading.style.borderBottomColor=colors[s-1];
 }
-for(let site=0;site<128;site++){
+for(let site=127;site>=0;site--){
   simple(shank,"site-label",site+1);
   for(const s of order)point(shank,sites.get(site*8+s-1),"shank");
 }
 for(let row=1;row<=30;row++){
   const label=simple(bga,"coord",row);
-  label.style.gridRow=31-row;
+  label.style.gridRow=row;
   label.style.gridColumn=1;
 }
 for(let col=1;col<=38;col++){

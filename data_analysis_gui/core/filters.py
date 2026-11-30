@@ -66,6 +66,7 @@ REASON_LABELS = {
     'block_out_of_range': 'block 不在所选范围内',
     # velocity
     'velocity_cursor_gap': '速度 bin：cursor 采样空档超过阈值',
+    'velocity_no_acquisition': '速度 bin：缺少命中时间',
     'velocity_cursor_foreign': '速度 bin：cursor 不属于本 trial 或不在 active 状态',
     'velocity_neural_short_window': '速度 bin：短窗口内神经帧不足或空档过大',
     'velocity_beyond_trial_end': '速度 bin：超出 trial 结束',
@@ -234,6 +235,7 @@ class Cohort:
     table: list[dict] = field(repr=False)        # one row per reconstructed trial
     include: np.ndarray = field(repr=False)      # bool per table row: direction cohort
     artifacts: object = field(default=None, repr=False, compare=False)
+    clip_window_at_trial_end: bool = False
 
     # ----------------------------------------------------------------- arrays
     @cached_property
@@ -275,8 +277,10 @@ class Cohort:
     def window_rates(self) -> np.ndarray:
         """Trials x 512 mean Hz in the analysis window."""
         def compute():
-            rates, _ = self.session.window_mean_rates(self.starts + self.criteria.window_start,
-                                                       self.starts + self.criteria.window_end)
+            rights = self.starts + self.criteria.window_end
+            if self.clip_window_at_trial_end:
+                rights = np.minimum(rights, self.ends)
+            rates, _ = self.session.window_mean_rates(self.starts + self.criteria.window_start, rights)
             return rates
         if self.artifacts is not None:
             return self.artifacts.remember(('trial_window_rates', id(self)), compute)
@@ -404,11 +408,16 @@ def _overtime_threshold(session: Session, criteria: TrialFilter) -> float:
     return median + criteria.overtime_mad_k * mad
 
 
-def apply_filter(session: Session, criteria: TrialFilter) -> Cohort:
+def direction_tuning_cohort(session: Session, criteria: TrialFilter) -> Cohort:
+    """Use the same trial-bounded firing-rate window for all S05 direction tests."""
+    criteria = criteria.with_(window_start=0.1, window_end=1.2)
+    return apply_filter(session, criteria, clip_window_at_trial_end=True)
+
+
+def apply_filter(session: Session, criteria: TrialFilter, *, clip_window_at_trial_end: bool = False) -> Cohort:
     c = criteria
     nt = session.neural_times
     period = session.effective_frame_period
-    expected_frames = (c.window_end - c.window_start) / period
     overtime = _overtime_threshold(session, c)
     radii = np.array([r['target_radius'] for r in session.trials if np.isfinite(r.get('target_radius', np.nan))])
     radius_median = float(np.median(radii)) if len(radii) else np.nan
@@ -460,11 +469,16 @@ def apply_filter(session: Session, criteria: TrialFilter) -> Cohort:
         if c.too_fast_enabled and np.isfinite(row['acquire_time']) and row['acquire_time'] < c.too_fast_seconds:
             (fails if c.too_fast_action == 'exclude' else flags).append('too_fast')
         # ---- 5 window inside trial
-        if c.require_window_within_trial and np.isfinite(row['duration']) and row['duration'] < c.window_end - 1e-9:
+        window_end = c.window_end
+        if clip_window_at_trial_end and np.isfinite(row['duration']):
+            window_end = min(window_end, row['duration'])
+        empty_window = window_end <= c.window_start
+        if empty_window or (not clip_window_at_trial_end and c.require_window_within_trial
+                            and np.isfinite(row['duration']) and row['duration'] < c.window_end - 1e-9):
             fails.append('shorter_than_window')
         # ---- 6 neural coverage
-        if c.neural_check and np.isfinite(row['start']):
-            left, right = row['start'] + c.window_start, row['start'] + c.window_end
+        if c.neural_check and np.isfinite(row['start']) and not empty_window:
+            left, right = row['start'] + c.window_start, row['start'] + window_end
             if left < nt[0] or right > nt[-1]:
                 fails.append('outside_neural_recording')
             else:
@@ -474,6 +488,7 @@ def apply_filter(session: Session, criteria: TrialFilter) -> Cohort:
                 if n[0] == 0:
                     fails.append('no_neural_in_window')
                 else:
+                    expected_frames = (window_end - c.window_start) / period
                     if n[0] < c.min_frame_fraction * expected_frames - 1e-9:
                         fails.append('neural_coverage_low')
                     if gap[0] > c.max_gap_seconds + 1e-9:
@@ -484,8 +499,8 @@ def apply_filter(session: Session, criteria: TrialFilter) -> Cohort:
             fails.append('block_out_of_range')
         # ---- flags
         row['post_acquire_fraction'] = np.nan
-        if np.isfinite(row['acquire_time']) and row['acquire_time'] < c.window_end:
-            frac = (c.window_end - max(row['acquire_time'], c.window_start)) / (c.window_end - c.window_start)
+        if not empty_window and np.isfinite(row['acquire_time']) and row['acquire_time'] < window_end:
+            frac = (window_end - max(row['acquire_time'], c.window_start)) / (window_end - c.window_start)
             row['post_acquire_fraction'] = float(min(max(frac, 0.0), 1.0))
             if c.exclude_flagged_acquired:
                 fails.append('acquired_before_window_end')
@@ -512,4 +527,4 @@ def apply_filter(session: Session, criteria: TrialFilter) -> Cohort:
         row['status'] = 'excluded' if fails else ('included_flagged' if row['flags'] else 'included')
         table.append(row)
     include = np.array([r['included'] for r in table], bool)
-    return Cohort(session, criteria, table, include)
+    return Cohort(session, criteria, table, include, clip_window_at_trial_end=clip_window_at_trial_end)

@@ -108,9 +108,10 @@ def collect(folders, pool, progress=lambda s: None):
                                         '缺失' if key not in r['fields'] else '值变化'))
         if r['fields']:
             previous=r
-    return dict(rows=rows,full_config=full,changes=changes,sources=sources,method=rolling_bps.METHOD)
+    return dict(rows=rows,full_config=full,changes=changes,sources=sources,method=rolling_bps.method())
 
 def figure(rows,mode,title):
+    from .core import run_axis
     mixed = mode is None
     if mixed:
         rows = [dict(row, **{f'combined_bps_{stat}': row.get(f'{prefix}_{stat}')
@@ -127,7 +128,11 @@ def figure(rows,mode,title):
     measure = TextToPath()
     tick_depth = max((measure.get_text_width_height_descent(label, FontProperties(size=11), False)[0]
                       for label in labels), default=0) / 72
-    footer_height = tick_depth + 1.3
+    table_rows = [dict(date=r['date'], run=r['run'], run_key=r['run_folder'],
+                       task='CO8' if r['mode']=='centerout' else 'Grid',
+                       online=r['control']=='BCI', plot_id=r['plot_id']) for r in rows] if run_axis.enabled() else []
+    columns = run_axis.run_columns(table_rows) if table_rows else None
+    footer_height = .19 * len(columns[0]) + 1.25 if columns else tick_depth + 1.3
     plot_height = len(specs)*2.9 + 1.4
     height = plot_height + footer_height
     fig = new_figure(max(12,len(rows)*.56),height)
@@ -149,11 +154,16 @@ def figure(rows,mode,title):
         ax.set_ylabel(label,fontsize=14);ax.tick_params(labelsize=11);ax.set_ylim(bottom=0);ax.grid(axis='y',alpha=.2)
         for i in range(1,len(rows)):
             if rows[i]['date']!=rows[i-1]['date']:ax.axvline(i-.5,color='#888888',ls='--',lw=.7)
-    axes[-1].set_xticks(range(len(rows)),labels,rotation=90,ha='center',va='top')
-    for tick,r in zip(axes[-1].get_xticklabels(),rows):tick.set_color(COLORS[r['control']])
-    axes[-1].set_xlabel('日期 / 任务 / run；#编号对应 Excel 的图编号',fontsize=14)
+    if table_rows:
+        axes[-1].set_xlim(-.5, len(rows)-.5)
+        run_axis.table_axis(axes[-1], range(len(rows)), table_rows, columns=columns)
+    else:
+        axes[-1].set_xticks(range(len(rows)),labels,rotation=90,ha='center',va='top')
+        for tick,r in zip(axes[-1].get_xticklabels(),rows):tick.set_color(COLORS[r['control']])
+        axes[-1].set_xlabel('日期 / 任务 / run；#编号对应 Excel 的图编号',fontsize=14)
     methods_note = 'BPS 采用各范式口径：Grid 用 C × log₂(N) / T，CO8 用 Neuralink-style。\n' if mixed else ''
-    fig.text(.5,.015,methods_note+'60 s 有效尝试时长窗口，step 1 s；长 run 从 60 s 开始，整 run 不足 60 s 才按实际时长折算。\n中位数 ± IQR（非置信区间）；TTT 每个成功 trial 仅计一次。不同范式、dwell、辅助设置请分组比较。',ha='center',fontsize=11)
+    sample_label = '逐 trial 结束取样' if rolling_bps.sampling_step() is None else 'step 1 s'
+    fig.text(.5,.015,methods_note+f'60 s 有效尝试时长窗口，{sample_label}。长 run 使用完整窗口，整 run 不足 60 s 按实际时长折算。\n中位数 ± IQR（非置信区间）。TTT 每个成功 trial 仅计一次。不同范式、dwell、辅助设置请分组比较。',ha='center',fontsize=11)
     return fig
 
 def export_workbook(payload,path,*,previews=True):
@@ -210,7 +220,7 @@ def export_comparison(payload,work,font_percent):
     plot = export_summary_figure(payload['rows'], out, font_percent)
     export_workbook(clean,out/WORKBOOK_NAME,previews=False)
     return dict(category=CATEGORY,run_count=len(payload['rows']),valid_runs=sum(r['status']=='ok' for r in payload['rows']),
-                pngs=[str(plot.relative_to(work))],excel=str((out/WORKBOOK_NAME).relative_to(work)),method=rolling_bps.METHOD)
+                pngs=[str(plot.relative_to(work))],excel=str((out/WORKBOOK_NAME).relative_to(work)),method=rolling_bps.method())
 
 
 def export_summary_figure(rows, out, font_percent):

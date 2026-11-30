@@ -89,7 +89,10 @@ def velocity_bins(cohort: Cohort, offset=None, bin_s=0.1, n_bins: int | None = N
         idx = s.active_cursor(row)
         foreign = cc[idx, C.C_TRIAL] != row['trial_id']
         times, positions = ct[idx][~foreign], cc[idx][~foreign][:, C.C_X:C.C_Y + 1]
-        if until == 'acquire' and np.isfinite(row['acquire_time']):
+        if until == 'acquire':
+            if not np.isfinite(row['acquire_time']):
+                trial_reasons[i].append('velocity_no_acquisition')
+                continue
             limit = row['acquire_time']
         else:
             limit = row['end'] - row['start']

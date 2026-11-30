@@ -187,8 +187,11 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
     if runs['s05']:
         stats,count=channel_statistics(runs['s05'],('tuning',));folder=work/SPATIAL_CATEGORIES[0]/'summary_all_runs'
         data=[dict(channel_0based=ch,shank=int(layout['position'][ch,1])+1,depth_um=depths[ch]['depth_um'],n_runs_selected=len(report['recordings']),n_runs_tested=int(count[ch,0]),tuning_mean=stats['mean'][ch,0],tuning_median=stats['median'][ch,0]) for ch in range(1024)]
-        for stat in ('mean','median'):
-            for depth,seven,tag in [(False,False,'electrode'),(True,False,'depth'),(True,True,'depth_7shank')]:save(sites_figure(layout,depths,stats[stat][:,0],f'S05 direction tuning - {stat}\n{len(report["recordings"])} selected recordings; valid tests only',depth=depth,seven=seven,tuning=stat if stat=='median' else None,unit='Fraction of tested runs with tuning'),folder,f'S05_{stat}_{tag}')
+        title = f'S05 direction tuning - mean\n{len(report["recordings"])} selected recordings; valid tests only'
+        for depth, seven, tag in ((False, False, 'electrode'), (True, False, 'depth'), (True, True, 'depth_7shank')):
+            figure = sites_figure(layout, depths, stats['mean'][:, 0], title, depth=depth, seven=seven,
+                                  unit='Fraction of tested runs with tuning')
+            save(figure, folder, f'S05_mean_{tag}')
         write(folder/'channel_tuning_statistics.csv',data)
     if runs['s14']:
         stats,count=channel_statistics(runs['s14'],('vx','vy','norm'));valid=np.r_[stats['mean'].ravel(),stats['median'].ravel()];valid=valid[np.isfinite(valid)];maximum=float(valid.max()) if len(valid) else 0.;upper=float(MaxNLocator(nbins=6).tick_values(0,maximum)[-1]) if maximum>0 else 1.

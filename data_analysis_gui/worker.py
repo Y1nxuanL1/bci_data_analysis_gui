@@ -63,6 +63,16 @@ def plan(request) -> tuple[list[dict], list[dict]]:
             inputs = storage.signature_inputs(section, recordings, criteria, params, layout_path,
                                               channel_config_path=config,
                                               font_percent=request.get('font_percent', DEFAULT_FONT_PERCENT))
+            if (request.get('report_run_axis') or request.get('report')) and (section.mode == 'cross' or section.id == 's13'):
+                from .core.catalog import run_folder
+                from .core.run_axis import RUN_AXIS_VERSION
+                from .sections.s13_online_behavior_v1.rolling_bps import grid_run_config_path
+                configs = [grid_run_config_path(run_folder(r.path) or r.path.parent) for r in recordings]
+                inputs['report_run_axis'] = dict(version=RUN_AXIS_VERSION,
+                                                configs=[storage.optional_digest(p) for p in configs])
+                if section.id in ('s13', 'x08'):
+                    from .sections.s13_online_behavior_v1.rolling_bps import REPORT_SAMPLING
+                    inputs['bps_sampling'] = REPORT_SAMPLING
             signature = storage.fingerprint(inputs)
             folder = storage.result_folder(request['output_root'], section, recordings, signature)
             if pool and section.mode=='single' and not request.get('recompute') and not (folder/'result.json').is_file():

@@ -1281,9 +1281,9 @@ class CrossView(ttk.Frame, StatusMixin):
                    command=self.compute_report).pack(side='left', padx=6)
         ttk.Button(row, text='报告文件夹', command=self.open_report_folder).pack(side='left')
         self.report_include_runs = tk.BooleanVar(value=False)
-        self.report_filter_runs = tk.BooleanVar(value=True)
-        ttk.Checkbutton(side, text='一键报告仅纳入有 XDF 且 Trial 数 > 50 的 run',
-                        variable=self.report_filter_runs).pack(anchor='w', pady=(4, 0))
+        self.report_skip_run_filter = tk.BooleanVar(value=False)
+        ttk.Checkbutton(side, text='取消一键报告的 run 筛选（默认要求可用 XDF 且 Trial 数 ≥ 50）',
+                        variable=self.report_skip_run_filter).pack(anchor='w', pady=(4, 0))
         ttk.Checkbutton(side, text='导出每个 run 的图（不勾选时仅导出 summary_all_runs）',
                         variable=self.report_include_runs).pack(anchor='w', pady=(4, 0))
         self.report_status = tk.StringVar()
@@ -1579,7 +1579,7 @@ class CrossView(ttk.Frame, StatusMixin):
         self.compute(list(self.tabs))
 
     def compute_report(self):
-        from ..reporting import DEFAULT_REPORT_TRIAL_THRESHOLD, filter_report_recordings, report_plan
+        from ..reporting import DEFAULT_REPORT_MIN_TRIALS, filter_report_recordings, report_plan
 
         if getattr(self, '_report_filter_pending', False):
             return
@@ -1598,11 +1598,12 @@ class CrossView(ttk.Frame, StatusMixin):
                 messagebox.showwarning('无法生成报告', str(exc))
                 return
             if excluded is not None:
-                report['run_filter'] = dict(trial_threshold_exclusive=DEFAULT_REPORT_TRIAL_THRESHOLD, excluded=excluded)
+                report['run_filter'] = dict(trial_minimum_inclusive=DEFAULT_REPORT_MIN_TRIALS,
+                                            require_xdf=True, excluded=excluded)
             if self.app.run_jobs(jobs, self._report_event, report=report):
                 self.report_status.set(f'报告已排队 · {report["name"]}')
 
-        if not self.report_filter_runs.get() or not recordings:
+        if self.report_skip_run_filter.get() or not recordings:
             enqueue(recordings)
             return
 
@@ -1630,7 +1631,7 @@ class CrossView(ttk.Frame, StatusMixin):
             selected, excluded = outcome
             if not selected:
                 messagebox.showwarning('无法生成报告',
-                                       f'所选 run 中没有可用 XDF 且 Trial 数超过 {DEFAULT_REPORT_TRIAL_THRESHOLD} 的记录。')
+                                       f'所选 run 中没有可用 XDF 且 Trial 数至少为 {DEFAULT_REPORT_MIN_TRIALS} 的记录。')
                 return
             enqueue(selected, excluded)
 

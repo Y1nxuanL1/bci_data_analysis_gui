@@ -106,6 +106,10 @@ def single_line_recording_label(label):
 
 def recording_ticks(ax, positions, labels, *, fontsize=6.5):
     labels = list(labels)
+    from .run_axis import enabled, recording_row, table_axis
+    if enabled() and labels:
+        table_axis(ax, positions, [recording_row(label) for label in labels])
+        return
     ax.set_xticks(positions, [single_line_recording_label(label) for label in labels],
                   rotation=90, rotation_mode='default', ha='center', va='top',
                   fontstyle='normal', fontsize=fontsize)

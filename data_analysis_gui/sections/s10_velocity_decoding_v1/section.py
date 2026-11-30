@@ -12,12 +12,15 @@ position at the left edge of the first bin of each trial.
 """
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from matplotlib.colors import LogNorm
 
 from ... import decoders as D
 from ...core import analysis as A
 from ...core import style
+from ...core.filters import apply_filter
 from ..base import AnalysisContext, Param, Section, SectionResult, new_figure
 
 GT_COLOR = style.MODEL_COLORS['gt']
@@ -107,6 +110,9 @@ class VelocityDecoding(Section):
         names = ('ridge', 'velocity_kf')
         result = SectionResult()
         spec = spec_of(p)
+        if spec.until == 'acquire':
+            cohort = apply_filter(session, ctx.criteria, clip_window_at_trial_end=True)
+            ctx = replace(ctx, cohorts=[cohort])
         ctx.progress('velocity bins')
         vb = D.build_data(ctx.cohort, spec, cache=ctx.cached)
         if vb.n < 50 or len(np.unique(vb.block)) < 4:
@@ -162,6 +168,8 @@ class VelocityDecoding(Section):
         ctx.check_cancel()
         ctx.progress('figures')
         base = self.base_method(vb, spec, names, p, tested) + ' ' + D.cohort_rule_text(ctx.cohort, spec)
+        if spec.until == 'acquire':
+            base += ' Trial eligibility clips the neural QC window at trial end. Only full bins ending at or before target acquisition are evaluated.'
         result.add_figure('Velocity decoding overview',
                           self.overview(session, vb, y, pred, tested, stats, per_fold, names, p),
                           method=base + ' Panels: (top) held-out R² per axis and mean (R² = 1 − SSE/SST per axis on '

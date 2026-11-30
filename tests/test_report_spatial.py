@@ -1,4 +1,6 @@
 """Spatial report aggregation, missingness, and physical/depth coordinate contracts."""
+from pathlib import Path
+
 import numpy as np
 from data_analysis_gui.report_spatial import channel_statistics,daily_channel_statistics,depth_bins,sites_figure
 from data_analysis_gui.reporting import report_plan,SPATIAL_CATEGORIES
@@ -98,6 +100,8 @@ def test_run_export_switch_preserves_summary_numbers(tmp_path,monkeypatch):
         out=tmp_path/str(include);out.mkdir()
         meta=module.render_report_spatial(out,entries,dict(recordings=[dict(path=f"run{i}.xdf", date="2026-11-18", run_group=f"run{i}") for i in range(2)],include_run_exports=include),100,lambda *a,**k:None)
         data.append(storage.read_table(out/SPATIAL_CATEGORIES[0]/'summary_all_runs/channel_tuning_statistics.csv',limit=2000))
+        assert 'S05_mean_electrode.png' in {Path(p).name for p in meta['pngs']}
+        assert all('S05_median' not in p for p in meta['pngs'])
         assert bool(list(out.rglob('runs')))==include
         if not include:assert all('summary_all_runs' in p or 'summary_by_day' in p for p in meta['pngs'])
     assert data[0]==data[1]

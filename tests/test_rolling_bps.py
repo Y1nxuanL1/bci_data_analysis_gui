@@ -24,6 +24,22 @@ def test_60_active_second_windows_include_timeouts_and_step_every_second():
     assert result[0]['timeouts'] == 1
 
 
+def test_report_samples_at_trial_completion_after_warmup():
+    rows = trials([20, 20, 20.5, 8.25, 11.25])
+    rows[3]['outcome'] = 'timeout'
+    with rolling_bps.report_sampling():
+        result = rolling_bps.windows(rows, 'grid')
+        short, = rolling_bps.windows(rows[:2], 'grid')
+        assert rolling_bps.sampling_step() is None
+        assert 'sampled at trial completion' in rolling_bps.method()
+    assert [r['window_end_active_s'] for r in result] == [60.5, 68.75, 80]
+    assert [r['bps'] for r in result] == pytest.approx([.15, .15, .15])
+    assert [r['timeouts'] for r in result] == [0, 1, 1]
+    assert all(r['step_seconds'] is None and not r['partial_last_trial'] for r in result)
+    assert short['effective_window_seconds'] == 40
+    assert rolling_bps.windows(rows, 'grid')[0]['window_end_active_s'] == 60
+
+
 def test_warmup_and_zero_or_invalid_time_never_inflate_peak():
     short, = rolling_bps.windows(trials([10] * 5), 'grid')
     assert short['bps']==pytest.approx(.3) and short['window_ratio']==pytest.approx(50/60)
@@ -160,7 +176,7 @@ def test_grid_uses_achieved_bitrate_and_combines_median_iqr_with_peak():
     try:
         assert len(fig.axes) == 3
         assert [label.get_text() for label in fig.axes[2].get_yticklabels()] == [
-            'Date', 'Run #', 'Cursor Speed', 'BC Speed', 'Next Target', 'Nearby Target', 'Assist Speed']
+            '日期', '实验编号', '光标速度', '脑控速度', '停留时间', '下一目标', '邻近目标', '辅助速度']
         assert fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[1])
         assert fig.axes[0].get_shared_x_axes().joined(fig.axes[0], fig.axes[2])
         assert {t.get_text() for t in fig.axes[0].get_legend().get_texts()} == {'BPS · median and IQR', 'BPS · peak'}
