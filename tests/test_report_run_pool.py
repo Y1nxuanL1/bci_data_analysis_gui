@@ -126,5 +126,6 @@ def test_spatial_pool_reuses_run_plots_and_invalidates_only_changed_run(tmp_path
         if i==2:
             source=tmp_path/'s05/table.csv';source.write_text(source.read_text().replace('True,True,True','True,True,False'))
         work=tmp_path/f'report{i}';work.mkdir();pool=RunPool(tmp_path/'pool')
-        module.render_report_spatial(work,entries,dict(recordings=[{},{}],include_run_exports=True),100,lambda *a,**k:None,pool=pool)
+        recordings = [dict(path=entry['job']['recordings'][0], date='2026-12-05') for entry in entries]
+        module.render_report_spatial(work,entries,dict(recordings=recordings,include_run_exports=True),100,lambda *a,**k:None,pool=pool)
         assert [e['cached'] for e in pool.events]==([False,False] if i==0 else [True,True] if i==1 else [False,True])

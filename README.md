@@ -114,7 +114,9 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 - **结果查看**：每张图以 300 dpi PNG 预览（适应宽度 / 整页 / 100%，Ctrl+滚轮缩放、拖动平移），
   按钮打开 PNG / SVG / PDF / CSV、绘图数据表、「计算方式」和结果文件夹；另有 Summary 与统一的 Table View 标签页，所有结果表通过 Prev / Next 和下拉框切换，按需加载。
 
-一键报告默认在所勾选的记录中保留有可读 XDF 且 Trial 数至少为 50 的 run。优先采用可匹配的行为 CSV，缺失或无效时按 XDF 事件中的完整 trial 计数。同一 run 的匹配 CSV 与 XDF 分段分别提供计数来源，有可用 CSV 时取 CSV 计数。报告的 `run_filter` 记录排除原因，每日 BGA 和控制对比也遵守筛选。勾选「取消一键报告的 run 筛选」可恢复原选择方式。
+GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m data_analysis_gui.cli --data D:/AitBCI/keaiduo --report 2026-11-23 2026-12-05`。
+
+报告请求可通过在线和离线行为目录纳入只有有效行为 CSV 的 run。在线 Grid 汇总会合入这些 run 的行为数据，Assist Off 图仍按归档辅助设置筛选。如果请求提供 `online_lag_by_run`，相关 run 汇总图在表格末行显示「解码延迟」，单位为 bin。0 表示脑控无延迟，离线摇杆标为 `-`。离线训练使用的 lag 单独记录。
 
 ## 计算与存储（优先读取存储结果，缺失时才计算）
 
@@ -313,7 +315,11 @@ S13保留原任务block成功率和到靶时间统计。所有BPS使用累计60�
 
 缓存池先按 section 分类（`S05`、`S14`、`BGA`、`BPS_TTT` 等），再按 `日期_run编号_任务` 分类。每个 run 下按分析类型和输入/参数版本保存；版本内 `figures/` 存放图片，`data/` 存放 CSV、计算结果和绘图数据，`entry.json` 记录来源、参数和校验信息。打开该 run 的 `index.html` 可浏览图片并获取生成数据；`index.json` 提供机器可读索引。不同设置的版本分别保留，避免错误复用。
 
-X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内的正式编号 run，包含只有 CSV 的日期，默认排除 1116。蓝色圆点为脑控、橙色方点为离线摇杆；Grid 与 CO8 分开比较。BPS 使用 60 秒有效尝试时间窗口，单独运行 X10 时按秒取样，一键报告时逐 trial 结束取样，并按采样方式缓存；TTT 对成功 trial 仅计一次。一键报告新增 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs`，包含一张 Grid 与 CO8 共用横轴的全 run BPS / TTT 图、逐 run 统计 Excel、当天配置变化、全部字段完整配置对比（相同设置也保留），用日期/任务/run 和图编号对应。总图使用各任务原有 BPS 口径，CO8 采用 Neuralink-style，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出，支持 `AITBCI_ARTIFACT_NODE` / `AITBCI_ARTIFACT_MODULES` 路径覆盖。
+X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内的正式编号 run，包含只有 CSV 的日期，默认排除 1116。单独运行 X10 时，蓝色圆点为脑控，橙色方点为离线摇杆，Grid 与 CO8 分开比较。BPS 使用 60 秒有效尝试时间窗口，单独运行 X10 时按秒取样，一键报告时逐 trial 结束取样，并按采样方式缓存。TTT 对成功 trial 仅计一次。
+
+一键报告的 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs` 包含全 run 图、按日聚合图、逐 run 统计 Excel 和配置对比。同级 `summary_by_day` 逐个展示当日所有在线脑控与离线摇杆 run。三类图均使用箱线图。箱体为 Q1–Q3，箱内线为中位数，须延伸到距箱体边界 1.5×IQR 内最远的观测值。星标及数值对应最高 BPS 窗口。蓝色为脑控，橙色为离线摇杆。按日聚合图将摇杆放左、脑控放右，按任务范式和控制方式直接汇集各 run 的 BPS 窗口和成功 trial 的 TTT。滚动窗口在各 run 内计算。Grid 与 CO8 在全 run 图共用横轴，CO8 采用 Neuralink-style BPS，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出，支持 `AITBCI_ARTIFACT_NODE` / `AITBCI_ARTIFACT_MODULES` 路径覆盖。
+
+第 05、06、09、10、11 节有相应数据时固定追加三种箱线补图，分别为仅 0.01 s dwell、排除已开启目标速度辅助的脑控、两项同时应用。辅助筛选保留摇杆样本和邻近目标，并保留辅助开关未知的脑控样本。第 05、06、09、10 节分别输出逐 run 汇总，第 11 节同时输出全 run、逐日逐 run 和按日聚合。补图记录在报告清单和第 11 节索引中。报告图优先紧凑排版，保持子图行数和字号，在文字不发生新重叠时降低图高和子图间距。固定比例示意图和高密度电极图保留必要的布局空间。
 
 ## Keaiduo 命名与配置审计
 
@@ -370,3 +376,54 @@ Grid 的 BPS / TTT run 图按日期分段，下方表格按 run 对齐保存的�
 
 
 一键报告也会在各分类的 `summary_all_runs` 导出每日方向调谐数量箱线图、单独的 Shank 位点图和离线双向定位的 BGA 映射 HTML、X/Y R² 独立趋势及 Vel-KF 双线趋势（按 run、按天、按天半宽），以及在线 Grid 的 Assist Off 图。R² 趋势沿用 S10 有效 trial 数大于 50 的筛选，同一 run 的有效录制先等权合并；逐日图显示中位数和 Q1–Q3。Assist Off 图只使用配置明确关闭辅助的 run。补图路径记录在 `report.json` 的 `supplementary_files`。S14 继续按选中日期生成逐日汇总，历史单独补画的 2026-11-10 不会进入未选中该日的新报告。
+
+## Keaiduo HMM 五折伪在线评估
+
+使用归档中 2026 年 11–12 月的 XDF 复现 Kao 等人的双状态离散选择思路。建议在本分析工具目录运行，指定独立的输出目录：
+
+```powershell
+$env:OPENBLAS_NUM_THREADS = "4"
+uv run python scripts/kao_hmm_cv.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_cv_202611_202612
+```
+
+- 同一日期的录制始终在同一折。每折用其余四折估计 PCA、move/stop 高斯发射、状态转移与速度 KF。电极列按所有纳入 XDF 流头共有的电极 ID 对齐。实验使用 XDF 内嵌电极 ID，无外部映射工作簿依赖。
+- 使用 40 ms spike bins。成功试次的末 120 ms 作为 stop 的代理标签，可重建 Grid 几何时还要求光标中心在目标格内。其余有效 bin 为 move。前向推理只使用当前及历史 bin，连续两 bin 的 stop 概率均超过 0.8 时产生首次点击。
+- Grid 评分分别在原始光标轨迹与速度 KF 积分的模拟轨迹上执行。模拟试次从该试次的首个有效录制位置初始化，每个 trial 使用其归档的目标与记录长度。从首次点击或无点击时的回放终点计时，另加 40 ms 试次间隔。离开 Grid 的点击计入误点率，净 BPS 只扣实际选中错误格的次数。CO8 参与离散状态评估，Grid BPS 只在能重建几何的 Grid 试次计算。
+- 输出 `inventory.json` 记录纳入和排除原因，`fold_dates.json` 记录日期分折，`fold_*_model.npz` 保存各折参数。汇总在 `metrics.csv`（fold=0 为全折汇总），逐 XDF 的 bin 计数与逐试次评分分别在 `bin_metrics_by_recording.csv` 和 `trial_replay.csv`。如果特征缓存未变，可加 `--fit-only` 只重跑训练和评分。
+
+论文 DOI 为 10.1109/TBME.2016.2582691。模拟采用固定录制的神经活动，原实验中的 dwell 配置、辅助及反馈仍可能反映在神经输入中。净 BPS 使用各试次的 `log2(N−1)` 对正确格和错误格计分，合计按零截断，再除以总评分时间。gross BPS 使用每个正确格的 `log2(N)`，不扣错误格。
+
+### 离线摇杆训练与脑控轨迹回放
+
+```powershell
+$cursorTasks = "D:/AitBCI/CursorTasks_namedpipe"
+$env:OPENBLAS_NUM_THREADS = "4"
+& "$cursorTasks/.venv/Scripts/python.exe" scripts/kao_hmm_joystick.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 --cursor-tasks $cursorTasks
+```
+
+训练 run 必须有可用 XDF、行为 trial 数严格大于 50，且归档配置、说明或运行日志确认使用摇杆。缺行为 CSV 时使用 XDF 中可对齐的完整 trial 数。主结果用同日同任务，跨日用同任务且能对齐电极的最近日期，距离相同优先较早日期。没有同日同任务训练源时，另列同日异任务回放。电极按各训练与测试配对的 XDF 内嵌电极 ID 取交集，无外部工作簿。
+
+PVKF 调用 CursorTasks_namedpipe 的训练器，以原始 spike 帧训练 lag +6，并用该训练器的运动段 Savitzky–Golay 标签。保留模型参数供后续实验。HMM 只在摇杆数据上拟合，用成功试次末段或末段内实际处于目标区域的帧作为 stop 代理。脑控 XDF 只运行 HMM，点击坐标取当时已记录的光标位置。慢速门控与起始格释放门控仅使用当时和过去的光标轨迹。Grid 的点击评分使用记录的网格及静态目标接受范围，配置缺失时按格子中心边界评分。CO8 若有目标尺寸则单独计点击，Grid BPS 只使用 Grid。
+
+`summary.csv` 汇总 FP 次数、FP/点击、FP/试次、正确点击和 BPS，`matched_same_vs_cross.csv` 使用两种模式共有的脑控 XDF，`by_date.csv` 和 `by_xdf.csv` 便于检查异质性。`trials.csv` 含首次点击时刻与坐标，`trajectories` 包含同步的原始光标、目标、后验和点击下标。试次在首次 HMM 点击或录制回放末端结束，计入 40 ms 试次间隔。净 BPS 按 Kao 规则扣错格，另提供把网格外误点也扣分的净 BPS。可用 `--fit-only` 从已有帧缓存训练并测试，或用 `--replay-only` 复用同一输出目录的模型只重做回放。
+
+### 200 ms Grid dwell 的居中 stop 标签对照
+
+先生成上节的原始帧缓存，再运行：
+
+```powershell
+uv run python scripts/kao_hmm_dwell_windows.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_dwell200_windows
+```
+
+使用 11/11、11/20、11/23 的 0.20 s Grid，以成功采集事件向前 200 ms 为参考区间。三个训练窗口在该区间居中。同日模型用当天摇杆训练，多日模型用另两天摇杆训练。逐帧比较统一用完整 200 ms 作为测试参考，点击比较取首次连续两帧概率超过 0.8 的触发。输出包括逐日、逐 XDF 指标、训练与测试配对和 18 个模型参数。
+
+### 200 ms Grid dwell 的平衡采样五折训练
+
+```powershell
+$base = "D:/AitBCI/data_analysis_gui_output/keaiduo"
+uv run python scripts/kao_hmm_balanced_cv.py "$base/kao_hmm_joystick_202611_202612" "$base/kao_hmm_dwell200_windows" "$base/kao_hmm_balanced_5fold"
+```
+
+每个摇杆 run 按试次顺序分成五个连续组。每轮一组测试、下一组验证、其余三组训练。对同一个成功试次，从试次开始至进入 dwell 之间的时间中点，以及 dwell 的中点各选一个窗口，两个窗口取同样数量的连续帧。窗口过短或中间断档的试次不参加平衡拟合。PCA 和高斯发射使用等量 move/stop 帧，状态转移使用已配对的训练试次原始连续序列。验证和测试保留试次上下文，逐帧统计只在配对窗口内计分。stop 判定阈值为 P(stop) > 0.5，脑控回放单帧超过阈值即触发点击，验证集未用于调参。同日脑控 XDF 独立回放，`online_by_fold.csv` 中同一日期的五折使用相同脑控试次。
+
+单日追加评估可用 `--date YYYY-MM-DD`，输入包含该日 XDF 原始帧缓存的目录以及带 `dwell_s` 字段的 `cohort.json`。训练选当天 200 ms dwell 且超过 50 个 trial 的摇杆 run，测试选当天有可用 XDF 且 dwell 至少 100 ms 的脑控 run。逐帧参考使用各测试 run 的实际配置 dwell，在逐 XDF 表中用 `reference_dwell_ms` 标明。

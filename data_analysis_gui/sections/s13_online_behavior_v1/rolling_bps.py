@@ -281,8 +281,8 @@ def _grid_date_label(date):
     return f'{value[4:6]}.{value[6:8]}' if len(value) == 8 and value.isdigit() else str(date)
 
 
-def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language):
-    from ...core.run_axis import draw_table
+def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language, lags):
+    from ...core.run_axis import ONLINE_LAG_LABEL, draw_table
 
     fields = ['日期', '实验编号', '光标速度']
     if online:
@@ -306,6 +306,10 @@ def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language):
         if show_assist:
             values.append(assist)
         cells.append(values)
+    if lags:
+        fields.append(ONLINE_LAG_LABEL)
+        for values, lag in zip(cells, lags):
+            values.append(lag)
     if not rows:
         table.axis('off')
         return
@@ -316,9 +320,12 @@ def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language):
 
 def grid_run_figure(rows, *, online=True, show_assist=None, language='zh'):
     """BPS and TTT panels with a shared date and run-configuration axis."""
+    from ...core.run_axis import lag_cells
+
     title = 'Online Grid Run Rolling BPS Summary'
     show_assist = online if show_assist is None else show_assist
-    extra_rows = int(online) + int(show_assist)
+    lags = lag_cells(rows, online=online)
+    extra_rows = int(online) + int(show_assist) + bool(lags)
     fig = new_figure(max(12, 1.6 + .48*len(rows)), 8.4 + .26*extra_rows)
     bps_ax, ttt_ax, table_ax = fig.subplots(3, 1, sharex=True, gridspec_kw={
         'height_ratios': [3.4, 3.4, 1.55 + .26*extra_rows]})
@@ -362,7 +369,7 @@ def grid_run_figure(rows, *, online=True, show_assist=None, language='zh'):
     bps_ax.set_xlim(-.5, len(rows)-.5)
     for ax in axes:
         ax.tick_params(axis='x', bottom=False, labelbottom=False)
-    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online, show_assist, language)
+    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online, show_assist, language, lags)
     fig.suptitle(f'{"Online" if online else "Offline"} Grid · BPS and Time to Target by Run')
     return title, fig
 

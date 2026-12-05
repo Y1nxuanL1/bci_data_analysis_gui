@@ -10,20 +10,33 @@ from matplotlib.transforms import Bbox
 
 
 _recordings = ContextVar('report_run_axis_recordings', default=None)
+_lag_by_run = ContextVar('report_run_axis_lag_by_run', default=None)
 RUN_AXIS_VERSION = 'run-config-table-v1'
+ONLINE_LAG_LABEL = '解码延迟'
 
 
 @contextmanager
-def report_run_axes(recordings):
+def report_run_axes(recordings, lag_by_run=None):
     token = _recordings.set({rec['label']: rec for rec in recordings})
+    lag_token = _lag_by_run.set(lag_by_run)
     try:
         yield
     finally:
+        _lag_by_run.reset(lag_token)
         _recordings.reset(token)
 
 
 def enabled():
     return _recordings.get() is not None
+
+
+def lag_cells(rows, *, online=None):
+    values = _lag_by_run.get() or {}
+    keys = [str(row.get('run_key')) for row in rows]
+    if not any(key in values for key in keys):
+        return []
+    return [values.get(key, '-' if row.get('online', online) is False else '未记录')
+            for row, key in zip(rows, keys)]
 
 
 def recording_row(label):
@@ -68,6 +81,10 @@ def run_columns(rows):
         control = '脑控' if online is True else '摇杆' if online is False else '—'
         cells.append([run, task, control, cursor, bc if online is True else '—', dwell, following,
                       nearby, assist, *(row.get(key) or '—' for key, _ in extra)])
+    if lags := lag_cells(rows):
+        fields.append(ONLINE_LAG_LABEL)
+        for values, lag in zip(cells, lags):
+            values.append(lag)
     return fields, cells
 
 

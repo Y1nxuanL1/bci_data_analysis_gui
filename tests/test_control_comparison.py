@@ -22,6 +22,20 @@ def test_discover_csv_only_days_and_exclude_1116(tmp_path):
     make_run(tmp_path,'20261116',1);c=make_run(tmp_path,'20261123',1)
     assert discover([a/'xdf/test.xdf',c/'xdf/test.xdf'])==[a,b,c]
 
+def test_filtered_report_keeps_explicit_csv_only_run(tmp_path, monkeypatch):
+    from data_analysis_gui import control_comparison
+
+    recorded = make_run(tmp_path, '20261123', 1).rename(tmp_path / '20261123/run-001-Grid-offline')
+    csv_only = make_run(tmp_path, '20261123', 2, bci=True).rename(tmp_path / '20261123/run-002-Grid-online')
+    make_run(tmp_path, '20261123', 3).rename(tmp_path / '20261123/run-003-Grid-offline')
+    report = dict(recordings=[dict(path=str(recorded / 'xdf/test.xdf'))],
+                  online_behavior_folders=[str(csv_only)], run_filter={})
+    monkeypatch.setattr(control_comparison, 'export_comparison', lambda payload, *args: payload)
+    result = control_comparison.render_comparison(
+        tmp_path, report, 100, lambda *args, **kwargs: None, RunPool(tmp_path / 'pool'))
+    assert [row['run'] for row in result['rows']] == ['001', '002']
+
+
 def test_control_join_short_run_and_source_invalidation(tmp_path):
     a=make_run(tmp_path,'20261123',1,False,5);b=make_run(tmp_path,'20261123',2,True,10)
     pool=RunPool(tmp_path/'pool');data=collect([a,b],pool)
@@ -34,7 +48,10 @@ def test_control_join_short_run_and_source_invalidation(tmp_path):
     old=source_signature([a,b]);cfg=json.loads((a/'task_config.json').read_text());cfg['GRID_TASK']['PREVIEW_NEXT_TARGET']=False
     (a/'task_config.json').write_text(json.dumps(cfg))
     assert old!=source_signature([a,b])
-    data=collect([a,b],pool);assert data['rows'][0]['preview_next_target'] is False
+    data=collect([a,b],pool,include_samples=True);assert data['rows'][0]['preview_next_target'] is False
+    samples = data['samples'][data['rows'][0]['config_key']]
+    assert samples['bps'] == pytest.approx([1.2])
+    assert samples['ttt'] == [5] * 7
 
 def test_binary_workbook_attachment_survives_export(tmp_path):
     from data_analysis_gui import storage
@@ -62,3 +79,103 @@ def test_long_run_name_leaves_room_for_chinese_footer():
     axis_label = fig.axes[-1].xaxis.label.get_window_extent(renderer)
     footnote = fig.texts[-1].get_window_extent(renderer)
     assert footnote.y1 < axis_label.y0
+
+
+def test_report_labels_all_median_and_peak_points_for_dense_axes():
+    from matplotlib.text import Annotation
+    from data_analysis_gui.control_comparison import figure
+    from data_analysis_gui.core.run_axis import report_run_axes
+
+    row = dict(date='2026-12-01', run='004', run_folder='', plot_id='48', control='BCI', mode='grid',
+               bps_median=5.43, bps_q1=5.05, bps_q3=6.18, bps_peak=6.74,
+               rt_median_s=.813, rt_q1_s=.569, rt_q3_s=1.29)
+    rows = [dict(row, run=str(i), plot_id=str(i)) for i in range(17)]
+    with report_run_axes([]):
+        fig = figure(rows, None, 'Report', label_all_points=True)
+    table = fig.axes[-1].child_axes[0]
+    assert table.get_yticklabels()[-1].get_text() == '辅助速度'
+    for ax, expected in zip(fig.axes, [{'5.43', '6.74'}, {'0.813'}]):
+        annotations = [a for a in ax.texts if isinstance(a, Annotation)]
+        assert len(annotations) == len(rows) * len(expected)
+        assert {a.get_text() for a in annotations} == expected
+
+
+def test_report_lag_is_last_table_row_and_preserves_zero():
+    from data_analysis_gui.core.run_axis import report_run_axes, run_columns
+    from data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
+
+    rows = [dict(date='2026-12-02', run=str(i), run_key=str(i), online=True, task='Grid',
+                 bps_median=3, bps_q1=2, bps_q3=4, bps_peak=5) for i in (1, 2)]
+    offline = dict(rows[0], run='3', run_key='3', online=False)
+    with report_run_axes([], {'1': 6, '2': 0}):
+        fields, cells = run_columns([*rows, offline])
+        _, fig = grid_run_figure(rows)
+    assert fields[-1] == '解码延迟'
+    assert [row[-1] for row in cells] == [6, 0, '-']
+    assert fig.axes[-1].get_yticklabels()[-1].get_text() == fields[-1]
+    table = fig.axes[-1]
+    assert [text.get_text() for text in table.texts
+            if text.get_position()[1] == table.get_yticks()[-1]] == ['6', '0']
+
+
+def test_daily_statistics_group_by_day_paradigm_and_control():
+    from data_analysis_gui.control_comparison import daily_figure, daily_rows
+
+    row = dict(date='2026-12-02', mode='grid', control='BCI', status='ok', config_key='a')
+    samples = {
+        'a': {'bps': [2], 'ttt': [1]},
+        'b': {'bps': [4, 4, 8], 'ttt': [2, 3, 4]},
+        'c': {'bps': [1, 2], 'ttt': [1]},
+        'd': {'bps': [3], 'ttt': [1]},
+        'e': {'bps': [3], 'ttt': [1]},
+    }
+    daily = daily_rows([row, dict(row, config_key='b'), dict(row, config_key='c', mode='centerout'),
+                        dict(row, config_key='d', control='Joystick'),
+                        dict(row, config_key='e', date='2026-12-01'),
+                        dict(row, status='missing_trials')], samples=samples)
+    assert len(daily) == 4
+    bci_grid = next(r for r in daily if r['date'] == row['date'] and r['mode'] == 'grid' and r['control'] == 'BCI')
+    assert bci_grid['n_runs'] == 2
+    assert bci_grid['samples'] == {'bps': [2, 4, 4, 8], 'ttt': [1, 2, 3, 4]}
+    assert next(r for r in daily if r['mode'] == 'centerout')['samples'] == samples['c']
+    fig = daily_figure(daily)
+    assert [label.get_text() for label in fig.legends[0].get_texts()] == ['离线摇杆', '脑控', '当日最高 BPS']
+    assert [tuple(p.get_offsets()[0]) for p in fig.axes[0].collections] == [(0.8, 3), (0.2, 3), (1.2, 8)]
+    assert len(fig.axes[0].patches) == 3
+
+
+def test_report_variants_cover_each_behavior_category(tmp_path, monkeypatch):
+    from data_analysis_gui import control_comparison as cc
+    from data_analysis_gui.core.run_axis import report_run_axes
+
+    rows = []
+    samples = {}
+    for mode in ('grid', 'centerout'):
+        for control, dwell, assist in [('BCI', .01, True), ('BCI', .01, False),
+                                       ('BCI', .1, False), ('Joystick', .01, True)]:
+            key = str(len(rows))
+            rows.append(dict(config_key=key, date='2026-12-05', mode=mode, run=key, plot_id=key,
+                             run_folder=str(tmp_path / key),
+                             control=control, status='ok', dwell_s=dwell, bci_target_assist_enabled=assist))
+            samples[key] = dict(bps=[1, 2, 3], ttt=[.5, 1, 1.5])
+
+    counts = {}
+
+    def save(fig, path, _font):
+        counts[path.relative_to(tmp_path).as_posix()] = len(fig.axes[0].patches)
+        assert fig.axes[0].collections
+        fig.clear()
+        return path
+
+    monkeypatch.setattr(cc, '_save_summary_plot', save)
+    with report_run_axes([]):
+        variants = cc.export_report_variants(rows, tmp_path, 100, samples=samples)
+    assert list(variants) == ['Dwell_0p01s', 'BCI_Assist_Off', 'Dwell_0p01s_BCI_Assist_Off']
+    for variant, online_count in zip(variants.values(), (2, 2, 1), strict=True):
+        paths = variant['pngs']
+        assert {category[:2] for category in paths} == {'05', '06', '09', '10', '11'}
+        for category, figures in paths.items():
+            if category[:2] in {'05', '06', '09', '10'}:
+                assert counts[figures[0]] == (online_count if category[:2] in {'05', '06'} else 1)
+            else:
+                assert len(figures) == 3

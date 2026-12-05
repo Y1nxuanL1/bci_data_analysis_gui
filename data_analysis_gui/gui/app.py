@@ -443,7 +443,7 @@ class App(tk.Tk):
 
     def run_jobs(self, jobs, on_event, *, report=None, export_only=False):
         """Snapshot settings now and enqueue one independent worker per analysis."""
-        if not jobs:
+        if not jobs and report is None:
             return False
         try:
             criteria = self.criteria()
@@ -1280,9 +1280,16 @@ class CrossView(ttk.Frame, StatusMixin):
         ttk.Button(row, text='一键报告', style='Accent.TButton',
                    command=self.compute_report).pack(side='left', padx=6)
         ttk.Button(row, text='报告文件夹', command=self.open_report_folder).pack(side='left')
+        dates = ttk.Frame(side)
+        dates.pack(anchor='w', pady=(4, 0))
+        self.report_start_date, self.report_end_date = tk.StringVar(), tk.StringVar()
+        ttk.Label(dates, text='报告日期（可选）').pack(side='left', padx=(0, 4))
+        ttk.Entry(dates, textvariable=self.report_start_date, width=11).pack(side='left')
+        ttk.Label(dates, text='至').pack(side='left', padx=4)
+        ttk.Entry(dates, textvariable=self.report_end_date, width=11).pack(side='left')
         self.report_include_runs = tk.BooleanVar(value=False)
         self.report_skip_run_filter = tk.BooleanVar(value=False)
-        ttk.Checkbutton(side, text='取消一键报告的 run 筛选（默认要求可用 XDF 且 Trial 数 ≥ 50）',
+        ttk.Checkbutton(side, text='取消一键报告的 Trial 数筛选（默认 ≥ 50，CSV 可参与行为统计）',
                         variable=self.report_skip_run_filter).pack(anchor='w', pady=(4, 0))
         ttk.Checkbutton(side, text='导出每个 run 的图（不勾选时仅导出 summary_all_runs）',
                         variable=self.report_include_runs).pack(anchor='w', pady=(4, 0))
@@ -1579,41 +1586,61 @@ class CrossView(ttk.Frame, StatusMixin):
         self.compute(list(self.tabs))
 
     def compute_report(self):
-        from ..reporting import DEFAULT_REPORT_MIN_TRIALS, filter_report_recordings, report_plan
+        from ..reporting import DEFAULT_REPORT_MIN_TRIALS, report_behavior_candidates, report_plan, select_report_runs
 
         if getattr(self, '_report_filter_pending', False):
             return
         recordings = self.selected_recordings()
+        catalog = tuple(self.app.recordings)
+        data_root = self.app.data_root.get()
         include_runs = self.report_include_runs.get()
+        skip_filter = self.report_skip_run_filter.get()
+        date_range = None
+        dates = self.report_start_date.get().strip(), self.report_end_date.get().strip()
+        if any(dates):
+            try:
+                first, last = (date.fromisoformat(day).isoformat() for day in dates)
+                if first > last:
+                    raise ValueError
+            except ValueError:
+                messagebox.showwarning('报告日期无效', '请输入起止日期（YYYY-MM-DD），且起始日期不能晚于结束日期。')
+                return
+            date_range = first, last
+            recordings = [r for r in catalog if first <= r.date <= last]
 
         def params_for(section):
             if section.mode == 'single':
                 return self.app.single_view._raw_params(section)
             return self._raw_params(self.tabs[section.id])
 
-        def enqueue(selected, excluded=None):
+        def enqueue(selected, folders=None, run_filter=None):
             try:
-                jobs, report = report_plan(selected, params_for, include_run_exports=include_runs)
+                jobs, report = report_plan(selected, params_for, include_run_exports=include_runs,
+                                           date_range=date_range,
+                                           behavior_folders=folders[False] if folders is not None else None,
+                                           online_behavior_folders=folders[True] if folders is not None else None)
             except ValueError as exc:
                 messagebox.showwarning('无法生成报告', str(exc))
                 return
-            if excluded is not None:
-                report['run_filter'] = dict(trial_minimum_inclusive=DEFAULT_REPORT_MIN_TRIALS,
-                                            require_xdf=True, excluded=excluded)
+            if run_filter is not None:
+                report['run_filter'] = run_filter
+            report['root'] = str(self.app.output_path() / 'report')
             if self.app.run_jobs(jobs, self._report_event, report=report):
                 self.report_status.set(f'报告已排队 · {report["name"]}')
 
-        if self.report_skip_run_filter.get() or not recordings:
+        if skip_filter and recordings and date_range is None:
             enqueue(recordings)
             return
 
         result = queue.Queue()
         self._report_filter_pending = True
-        self.report_status.set('正在检查 XDF 和 Trial 数…')
+        self.report_status.set('正在检查行为 CSV、XDF 和 Trial 数…')
 
         def check():
             try:
-                result.put(filter_report_recordings(recordings))
+                candidates = report_behavior_candidates(data_root, recordings, catalog, date_range=date_range)
+                result.put(select_report_runs(recordings, behavior_candidates=candidates,
+                                              threshold=1 if skip_filter else DEFAULT_REPORT_MIN_TRIALS))
             except Exception as exc:
                 result.put(exc)
 
@@ -1628,12 +1655,12 @@ class CrossView(ttk.Frame, StatusMixin):
             if isinstance(outcome, Exception):
                 messagebox.showwarning('无法筛选报告记录', str(outcome))
                 return
-            selected, excluded = outcome
-            if not selected:
+            selected, folders, run_filter = outcome
+            if not selected and not any(folders.values()):
                 messagebox.showwarning('无法生成报告',
-                                       f'所选 run 中没有可用 XDF 且 Trial 数至少为 {DEFAULT_REPORT_MIN_TRIALS} 的记录。')
+                                       '没有达到 Trial 数门槛的可用记录或行为 CSV。')
                 return
-            enqueue(selected, excluded)
+            enqueue(selected, folders, run_filter)
 
         threading.Thread(target=check, daemon=True).start()
         self.after(100, finish)

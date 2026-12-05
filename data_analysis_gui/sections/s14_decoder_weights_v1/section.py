@@ -1,6 +1,8 @@
 """Descriptive full-run weights using S10 inputs and decoder parameters."""
 from __future__ import annotations
 
+from dataclasses import replace
+
 import numpy as np
 from matplotlib import colormaps
 from matplotlib.colors import Normalize
@@ -12,6 +14,7 @@ from ... import decoders as D
 from ... import config as C
 from ...core.channels import ELECTRODE_SITE_TICKS, add_missing_sites_key, layout_grid
 from ...core import style
+from ...core.filters import apply_filter
 from ...decoders._blas import single_thread
 from ..base import Param, Section, SectionResult
 from ..s10_velocity_decoding_v1.section import spec_of
@@ -169,6 +172,10 @@ class DecoderWeights(Section):
         source = ctx.params['_source_sections']['s10']
         p = source['params']
         spec = spec_of(p)
+        if spec.until == 'acquire':
+            cohort = apply_filter(ctx.session, ctx.criteria, clip_window_at_trial_end=True)
+            ctx = replace(ctx, cohorts=[cohort])
+
         def not_estimable(reason):
             result = SectionResult(summary=dict(recording=ctx.session.label, weight_fit_status='not_estimable', reason=reason))
             fig = Figure(figsize=(8,4));ax=fig.subplots();ax.axis('off');ax.text(.5,.5,'Weights not estimated: '+reason,ha='center',wrap=True)

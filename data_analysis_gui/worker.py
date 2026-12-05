@@ -21,7 +21,7 @@ matplotlib.use('Agg')
 from .core.catalog import describe
 from .core.filters import TrialFilter
 from .core.session import get_session
-from .core.style import DEFAULT_FONT_PERCENT
+from .core.style import DEFAULT_FONT_PERCENT, REPORT_LAYOUT
 from .runner import build_context, run_section
 from .sections import registry, versions
 from .session_cache import SessionCache
@@ -63,13 +63,21 @@ def plan(request) -> tuple[list[dict], list[dict]]:
             inputs = storage.signature_inputs(section, recordings, criteria, params, layout_path,
                                               channel_config_path=config,
                                               font_percent=request.get('font_percent', DEFAULT_FONT_PERCENT))
+            if request.get('report') or request.get('report_figure_layout'):
+                inputs['report_figure_layout'] = request.get('report_figure_layout', REPORT_LAYOUT)
             if (request.get('report_run_axis') or request.get('report')) and (section.mode == 'cross' or section.id == 's13'):
                 from .core.catalog import run_folder
-                from .core.run_axis import RUN_AXIS_VERSION
+                from .core.run_axis import ONLINE_LAG_LABEL, RUN_AXIS_VERSION
                 from .sections.s13_online_behavior_v1.rolling_bps import grid_run_config_path
                 configs = [grid_run_config_path(run_folder(r.path) or r.path.parent) for r in recordings]
                 inputs['report_run_axis'] = dict(version=RUN_AXIS_VERSION,
                                                 configs=[storage.optional_digest(p) for p in configs])
+                lag_by_run = (request.get('report') or {}).get('online_lag_by_run', {})
+                matching_lags = {str(folder): lag_by_run[str(folder)] for r in recordings
+                                 if (folder := run_folder(r.path)) and str(folder) in lag_by_run}
+                if matching_lags:
+                    inputs['report_run_axis']['online_lag_by_run'] = matching_lags
+                    inputs['report_run_axis']['online_lag_label'] = ONLINE_LAG_LABEL
                 if section.id in ('s13', 'x08'):
                     from .sections.s13_online_behavior_v1.rolling_bps import REPORT_SAMPLING
                     inputs['bps_sampling'] = REPORT_SAMPLING

@@ -37,7 +37,7 @@ def report_request(tmp_path, monkeypatch):
     return request, recordings
 
 
-def test_report_default_requires_xdf_and_keeps_exactly_fifty_trials(tmp_path, monkeypatch):
+def test_neural_report_selection_keeps_exactly_fifty_trials(tmp_path, monkeypatch):
     from data_analysis_gui.core import behavior
     from data_analysis_gui.core.session import Session
 
@@ -56,7 +56,43 @@ def test_report_default_requires_xdf_and_keeps_exactly_fifty_trials(tmp_path, mo
     selected, excluded = filter_report_recordings(recordings)
 
     assert selected == [recordings[1]]
-    assert [item['reason'] for item in excluded] == ['Trial 数不足 50', '没有可用 XDF']
+    assert [item['reason'] for item in excluded] == ['Trial 数不足 50', '没有可用 XDF 或行为 CSV']
+
+
+def test_csv_only_report_selection_and_queue(tmp_path):
+    from data_analysis_gui.reporting import report_behavior_candidates, select_report_runs
+
+    day = tmp_path / '20261205'
+    for number, count in [(1, 49), (2, 50)]:
+        folder = day / f'run-{number:03}-Grid-online'
+        folder.mkdir(parents=True)
+        (folder / 'trials.csv').write_text('task_mode,session_timestamp_iso,trial_num_overall\n'
+                                           + ''.join(f'grid,2026-12-05T11:00:00,{i}\n' for i in range(1, count+1)))
+    candidates = report_behavior_candidates(tmp_path, [], [], date_range=('2026-12-05', '2026-12-05'))
+    recordings, folders, run_filter = select_report_runs([], behavior_candidates=candidates)
+    assert not recordings and not folders[False]
+    assert len(folders[True]) == 1 and Path(folders[True][0]).name == 'run-002-Grid-online'
+    assert [r['trials'] for r in run_filter['behavior_only']] == [50]
+    assert [r['trials'] for r in run_filter['excluded']] == [49]
+    jobs, report = report_plan(recordings, lambda s: s.defaults(), online_behavior_folders=folders[True])
+    assert not jobs and report['name'] == '2026-12-05_2026-12-05_1runs'
+    item, = TaskQueue(queue.Queue()).submit(dict(report=report, jobs=[]), None)
+    assert item.job['recordings'] == folders[True]
+
+
+def test_compact_report_preserves_axes_and_typography():
+    from data_analysis_gui.core.style import compact_report_layout, finish_figure
+
+    fig = new_figure(10, 7)
+    upper, lower = fig.subplots(2, 1)
+    upper.set(ylabel='BPS', title='Upper summary')
+    lower.set(ylabel='TTT', title='Lower summary')
+    with compact_report_layout():
+        finish_figure(fig)
+    assert fig.get_figheight() < 7
+    assert [ax.get_ylabel() for ax in fig.axes] == ['BPS', 'TTT']
+    assert upper.yaxis.label.get_fontsize() == 14
+    assert upper.get_position().y0 > lower.get_position().y1
 
 
 def test_report_run_table_aligns_with_data_and_map_columns():

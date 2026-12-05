@@ -13,6 +13,7 @@ figures as PNG/SVG/PDF plus a CSV with the plotted values and calculation method
 from __future__ import annotations
 
 import argparse
+from datetime import date
 import json
 from pathlib import Path
 import sys
@@ -46,6 +47,7 @@ def main(argv=None) -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument('--list', action='store_true', help='list sections and recordings')
     ap.add_argument('--section', action='append', default=[], help='section id, e.g. s01 (repeatable; default all)')
+    ap.add_argument('--report', nargs=2, metavar=('START', 'END'), help='one-click report for an inclusive YYYY-MM-DD date range')
     ap.add_argument('--data', default=str(C.DEFAULT_DATA_ROOT))
     ap.add_argument('--match', action='append', default=[], help='substring of the recording path (repeatable)')
     ap.add_argument('--param', action='append', default=[],
@@ -79,6 +81,14 @@ def main(argv=None) -> int:
         return 0
     criteria = TrialFilter.from_dict(json.loads(args.filter))
     params_for = _param_filter([p.split('=', 1) for p in args.param])
+    if args.report:
+        try:
+            first, last = (date.fromisoformat(day).isoformat() for day in args.report)
+        except ValueError:
+            ap.error('--report dates must be YYYY-MM-DD')
+        if first > last or args.synthetic or args.match or args.section:
+            ap.error('--report requires an ordered date range and cannot be combined with --synthetic, --match, or --section')
+        return _report(args, (first, last), criteria, params_for)
     chosen = [s for mode in ('single', 'cross') for s in sections(mode)
               if not args.section or 'all' in args.section or s.id in args.section]
     if args.synthetic:
@@ -110,6 +120,27 @@ def main(argv=None) -> int:
                    recompute=args.recompute, jobs=jobs)
     from . import worker
     return worker.run(request)
+
+
+def _report(args, date_range, criteria, params_for):
+    from . import worker
+    from .reporting import report_behavior_candidates, report_plan, select_report_runs
+
+    catalog, _ = scan(args.data)
+    first, last = date_range
+    recordings = [r for r in catalog if first <= r.date <= last]
+    candidates = report_behavior_candidates(args.data, recordings, catalog, date_range=date_range)
+    selected, folders, run_filter = select_report_runs(recordings, behavior_candidates=candidates)
+    if not run_filter['included']:
+        print('报告日期范围内没有符合筛选条件的 run', file=sys.stderr)
+        return 2
+    jobs, report = report_plan(selected, params_for, behavior_folders=folders[False],
+                               online_behavior_folders=folders[True], date_range=date_range)
+    report.update(root=str(Path(args.output).resolve() / 'report'), run_filter=run_filter)
+    return worker.run(dict(data_root=args.data, output_root=args.output, criteria=criteria.to_dict(),
+                           recompute=args.recompute, report=report,
+                           jobs=[dict(section=s.id, version=s.version, params=p,
+                                      recordings=[str(r.path) for r in recs]) for s, recs, p in jobs]))
 
 
 def _synthetic(chosen, criteria, params_for, args) -> int:

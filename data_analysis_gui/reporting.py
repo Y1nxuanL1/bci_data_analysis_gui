@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import json
+import csv
 import math
 import os
 from pathlib import Path
@@ -12,9 +13,9 @@ import numpy as np
 from matplotlib.lines import Line2D
 
 from . import config as C, storage
-from .core.catalog import run_folder
+from .core.catalog import RUN_PREFIX, recording_date, run_folder
 from .core.crossday import recording_labels, recording_ticks
-from .core.style import DEFAULT_FONT_PERCENT, finish_figure
+from .core.style import DEFAULT_FONT_PERCENT, REPORT_LAYOUT, compact_report_layout, finish_figure
 from .sections import versions
 from .sections.base import new_figure
 
@@ -38,42 +39,119 @@ def report_run_group(recording):
                      recording.run or recording.key))
 
 
-def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_MIN_TRIALS):
-    """Keep readable recordings from selected runs with at least threshold trials."""
+def select_report_runs(recordings, *, behavior_candidates=(), threshold=DEFAULT_REPORT_MIN_TRIALS):
+    """Select neural recordings and behavior folders using one inclusive run threshold."""
     from .core.behavior import collect
     from .core.session import Session
+    from .report_behavior import bundle_files, folder_info
 
     groups = {}
     for recording in recordings:
         groups.setdefault(report_run_group(recording), {})[recording.path.resolve()] = recording
-    selected, excluded = [], []
+    for folder in behavior_candidates:
+        groups.setdefault(str(Path(folder).resolve()), {})
+    selected, included, excluded, behavior_only, unusable = [], [], [], [], []
+    folders = {False: [], True: []}
     for group, members in groups.items():
         readable, errors, csv_counts = [], [], {}
         marker_count = 0
+        folder = Path(group) if Path(group).is_dir() else None
+        member = next(iter(members.values()), None)
+        mode = member.task_mode if member is not None else 'unknown'
+        online = member.online if member is not None else False
+        source = None
+        count = None
+        archive_notes = None
+        if folder is not None:
+            mode, _, _ = folder_info(folder)
+            manifest = folder / 'session.json'
+            if manifest.is_file():
+                archive_notes = json.loads(manifest.read_text(encoding='utf-8-sig')).get('archive_notes')
+            if match := RUN_PREFIX.match(folder.name):
+                online = match['mode'].lower() == 'online'
+            if trials_file := bundle_files(folder, mode).get('trials'):
+                try:
+                    with trials_file.open(encoding='utf-8-sig', newline='') as stream:
+                        raw = list(csv.DictReader(stream))
+                    ids = {(row['session_timestamp_iso'], row['trial_num_overall']) for row in raw
+                           if row.get('task_mode', '').lower() == mode and row.get('trial_num_overall')}
+                    if ids and len(ids) == len(raw) and len({session for session, _ in ids}) == 1:
+                        count, source = len(ids), str(trials_file)
+                except (OSError, ValueError, KeyError, csv.Error) as exc:
+                    errors.append(f'{trials_file}: {exc}')
         for path, recording in members.items():
-            if path.suffix.lower() != '.xdf' or not path.is_file():
-                errors.append(f'{path}: 缺少 XDF')
+            if recording.reason or path.suffix.lower() != '.xdf' or not path.is_file():
+                errors.append(f'{path}: {recording.reason or "缺少 XDF"}')
                 continue
             try:
-                trials, source, _ = collect(Session.load(recording))
+                session = Session.load(recording)
+                if count is None:
+                    trials, trial_source, _ = collect(session)
+                    if trial_source == 'XDF event markers':
+                        marker_count += len(trials)
+                    else:
+                        csv_counts[Path(trial_source).resolve()] = len(trials)
             except Exception as exc:
                 errors.append(f'{path}: {exc}')
                 continue
             readable.append(recording)
-            if source == 'XDF event markers':
-                marker_count += len(trials)
-            else:
-                csv_counts[Path(source).resolve()] = len(trials)
-        # A matched behavior CSV covers the run, including its XDF fragments.
-        count = sum(csv_counts.values()) if csv_counts else marker_count
-        if readable and count >= threshold:
-            selected.extend(readable)
-            if errors:
-                excluded.append(dict(run=group, trials=count, reason='跳过无法使用的 XDF', details=errors))
-        else:
-            reason = f'Trial 数不足 {threshold}' if readable else '没有可用 XDF'
-            excluded.append(dict(run=group, trials=count, reason=reason, details=errors))
-    return selected, excluded
+        if count is None:
+            count = sum(csv_counts.values()) if csv_counts else marker_count
+            source = str(next(iter(csv_counts))) if csv_counts else 'XDF event markers' if readable else None
+        date = member.date if member is not None else recording_date(Path(group))
+        entry = dict(run=group, date=date.replace('-', ''),
+                     trials=count, online=online, source=source)
+        if archive_notes:
+            entry['archive_notes'] = archive_notes
+        if errors:
+            unusable.append(dict(run=group, details=errors))
+        if count < threshold:
+            reason = f'Trial 数不足 {threshold}' if source else '没有可用 XDF 或行为 CSV'
+            excluded.append(dict(entry, reason=reason, details=errors))
+            continue
+        included.append(entry)
+        selected.extend(readable)
+        if folder is not None and source != 'XDF event markers':
+            folders[online].append(group)
+        if not readable:
+            behavior_only.append(dict(entry, xdf_reason=errors or ['缺少 XDF']))
+    return selected, folders, dict(trial_minimum_inclusive=threshold, require_xdf_for_behavior=False,
+                                  require_xdf_for_neural=True, included=included, excluded=excluded,
+                                  behavior_only=behavior_only, unusable_xdf=unusable)
+
+
+def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_MIN_TRIALS):
+    """Return the neural selection plus exclusions for callers that only need XDF."""
+    selected, _, run_filter = select_report_runs(recordings, threshold=threshold)
+    return selected, run_filter['excluded']
+
+
+def report_behavior_candidates(root, recordings, catalog, *, date_range=None):
+    """Find CSV runs in the selected date span without including deselected usable XDFs."""
+    dates = date_range or sorted(r.date for r in recordings if r.date)
+    known = {r.path.resolve(): r for r in catalog}
+    if not dates and any(not r.reason for r in catalog):
+        return []
+    candidates = []
+    root = Path(root)
+    if not root.is_dir():
+        return candidates
+    days = (root,) if root.name.replace('-', '').isdecimal() else root.iterdir()
+    for day in days:
+        if len(day.name.replace('-', '')) != 8 or not day.name.replace('-', '').isdecimal():
+            continue
+        date = recording_date(day / 'trials.csv')
+        if not day.is_dir() or not date or (dates and not dates[0] <= date <= dates[-1]):
+            continue
+        for folder in day.iterdir():
+            if not folder.is_dir() or not RUN_PREFIX.match(folder.name):
+                continue
+            if not any((folder / rel).is_file() for rel in ('trials.csv', 'behavior/trials.csv')):
+                continue
+            xdfs = [*folder.glob('*.xdf'), *(folder / 'xdf').glob('*.xdf')]
+            if all((rec := known.get(path.resolve())) is not None and rec.reason for path in xdfs):
+                candidates.append(folder)
+    return candidates
 
 
 def report_plan(recordings, params_for, *, behavior_folders=None, online_behavior_folders=None, date_range=None, analysis_excluded_dates=(), include_run_exports=False):
@@ -93,7 +171,11 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
             if not rec.online and ((folder/'trials.csv').is_file() or (folder/'behavior/trials.csv').is_file()):
                 behavior_folders.append(str(folder))
     recordings = sorted((r for r in requested_recordings if r.date not in excluded_dates), key=lambda r: (r.date, r.key))
-    if not recordings or any(not r.date for r in recordings):
+    behavior_folders = sorted(set(map(str, behavior_folders)))
+    online_behavior_folders = sorted(set(map(str, online_behavior_folders)))
+    behavior_dates = [recording_date(Path(p)) for p in [*behavior_folders, *online_behavior_folders]]
+    dates = sorted({r.date for r in recordings} | {d for d in behavior_dates if d})
+    if not dates or any(not r.date for r in recordings):
         raise ValueError('一键报告需要选择日期已知的记录')
     jobs, categories, skipped = [], [], []
 
@@ -116,9 +198,12 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
         jobs.append((section, recs, raw))
         categories.append(category)
 
-    add('x00', recordings, CATEGORIES[0])
-    add('x01', recordings, CATEGORIES[1])
-    add('x02', recordings, CATEGORIES[2])
+    if recordings:
+        add('x00', recordings, CATEGORIES[0])
+        add('x01', recordings, CATEGORIES[1])
+        add('x02', recordings, CATEGORIES[2])
+    else:
+        skipped.append(dict(category='神经分析', reason='没有可用 XDF，生成行为报告'))
     offline = [r for r in recordings if not r.online and r.task_mode in ('centerout', 'grid')]
     if offline:
         add('x00', offline, CATEGORIES[3])
@@ -137,10 +222,8 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
     for rec in recordings:
         add('s05', [rec], SPATIAL_CATEGORIES[0])
         add('s14', [rec], SPATIAL_CATEGORIES[1])
-    behavior_folders = sorted(set(map(str,behavior_folders)))
-    online_behavior_folders = sorted(set(map(str,online_behavior_folders)))
     run_count = len({report_run_group(r) for r in recordings} | {str(Path(p).resolve()) for p in behavior_folders+online_behavior_folders})
-    first_date,last_date = date_range or (recordings[0].date,recordings[-1].date)
+    first_date,last_date = date_range or (dates[0],dates[-1])
     return jobs, dict(
         name=f'{first_date}_{last_date}_{run_count}runs', offline_behavior_folders=behavior_folders, analysis_excluded_dates=sorted(excluded_dates), root=str(REPORT_ROOT),
         online_behavior_folders=online_behavior_folders,
@@ -254,6 +337,7 @@ def assemble_report(report, entries, failures, font_percent, send):
     from .sections.s13_online_behavior_v1 import rolling_bps
     pool=RunPool(root/'individual_runs',refresh=bool(report.get('recompute')))
     manifest = dict(selection=report['recordings'], run_count=report.get('run_count'),
+                    figure_layout=REPORT_LAYOUT,
                     font_policy=dict(title_pt=18, axis_label_pt=14, tick_pt=11, schematics='preserve legacy style'),
                     recording_count=len(report['recordings']), font_percent=font_percent,
                     analysis_excluded_dates=report.get('analysis_excluded_dates', []),
@@ -261,6 +345,7 @@ def assemble_report(report, entries, failures, font_percent, send):
                     layout_path=report.get('layout_path'), layout_sha256=report.get('layout_sha256'),
                     include_run_exports=include_runs,
                     run_axis='configuration_table',
+                    online_lag_by_run=report.get('online_lag_by_run', {}),
                     bps_sampling=rolling_bps.sampling_mode(),
                     skipped=report['skipped'], failures=failures, sources=[], complete=False,
                     methods={
@@ -341,17 +426,22 @@ def assemble_report(report, entries, failures, font_percent, send):
             send('message', message='生成离线解码汇总图')
             _velocity_figure(offline, font_percent, work / CATEGORIES[3] / ('' if include_runs else 'summary_all_runs'))
         from .report_spatial import render_report_spatial
-        manifest['spatial'] = render_report_spatial(work, entries, report, font_percent, send,pool=pool)
+        manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send,pool=pool)
+                               if report['recordings'] else dict(skipped='没有可用 XDF'))
         from .report_behavior import render_offline_behavior
         manifest['offline_behavior'] = render_offline_behavior(work, report.get('offline_behavior_folders', []), font_percent, send,include_runs=include_runs,pool=pool)
         manifest['online_behavior'] = render_offline_behavior(work, report.get('online_behavior_folders', []), font_percent, send, online=True,include_runs=include_runs,pool=pool)
         from .report_bga import render_daily_bga
-        manifest['bga_daily'] = render_daily_bga(work,report,font_percent,send,pool=pool)
+        manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)
+                                 if report['recordings'] else dict(days=[],skipped='没有可用 XDF'))
         from .control_comparison import render_comparison
         manifest['control_comparison'] = render_comparison(work,report,font_percent,send,pool)
         from .report_extra_figures import render_report_extras
         manifest['supplementary_files'] = render_report_extras(
             work, report, entries, manifest['sources'], font_percent, send, failures)
+        manifest['supplementary_files'].extend(
+            path for variant in manifest['control_comparison'].get('variants', {}).values()
+            for paths in variant['pngs'].values() for path in paths)
         manifest['complete'] = not failures
     except Exception as exc:
         failures.append(dict(stage='report assembly', message=str(exc)))
@@ -380,23 +470,24 @@ def run_report(request, run_jobs, send):
     from .core.run_axis import report_run_axes
     from .sections.s13_online_behavior_v1.rolling_bps import report_sampling
 
-    with report_run_axes(request['report']['recordings']), report_sampling():
+    report = request['report']
+    with report_run_axes(report['recordings'], report.get('online_lag_by_run')), report_sampling(), compact_report_layout():
         return _run_report(request, run_jobs, send)
 
 
 def _run_report(request, run_jobs, send):
     request = dict(request)
     from .core.channels import read_layout
-    layout = read_layout(C.DEFAULT_LAYOUT_XLSX)
-    if layout is None or 'axial_distance_um' not in layout:
-        raise ValueError(f'一键报告需要最终通道映射表：{C.DEFAULT_LAYOUT_XLSX}')
-    request['layout_path'] = str(C.DEFAULT_LAYOUT_XLSX)
     report = request['report']
+    layout = read_layout(C.DEFAULT_LAYOUT_XLSX) if report['recordings'] else None
+    if report['recordings'] and (layout is None or 'axial_distance_um' not in layout):
+        raise ValueError(f'一键报告需要最终通道映射表：{C.DEFAULT_LAYOUT_XLSX}')
+    request['layout_path'] = str(C.DEFAULT_LAYOUT_XLSX) if layout is not None else ''
     request['report_summary_only']=not bool(report.get('include_run_exports',False))
     request['report_run_pool_root']=str(Path(report['root'])/'individual_runs')
     report['recompute']=bool(request.get('recompute'))
     report['layout_path'] = request['layout_path']
-    report['layout_sha256'] = storage.file_digest(request['layout_path'])
+    report['layout_sha256'] = storage.file_digest(request['layout_path']) if layout is not None else None
     if len(request['jobs']) != len(report['categories']):
         raise ValueError('报告任务与目录分组数量不一致')
     task = f'report:{report["name"]}'
@@ -426,6 +517,7 @@ def _run_report(request, run_jobs, send):
         part = dict(request, jobs=[job])
         part.pop('report', None)
         part['report_run_axis'] = True
+        part['report_figure_layout'] = REPORT_LAYOUT
         run_jobs(part, receive)
     folder = assemble_report(report, entries, failures, request.get('font_percent', DEFAULT_FONT_PERCENT), progress)
     if failures:

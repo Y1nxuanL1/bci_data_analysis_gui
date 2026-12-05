@@ -1,10 +1,12 @@
 """Supplementary report figures derived from the selected sections' exported tables."""
 from collections import defaultdict
+from datetime import datetime
 import html
 import json
 import math
 import os
 from pathlib import Path
+from tempfile import TemporaryDirectory
 
 import numpy as np
 from matplotlib.cbook import boxplot_stats
@@ -212,8 +214,10 @@ def velocity_trends(entries, selected, out, font_percent, save):
     return paths
 
 
-def grid_assist_off(entry, out, font_percent, save):
-    rows = [r for r in _rows(entry,'grid_run_rolling_bps') if rolling_bps._grid_config_cells(r)[-1] == 'Off']
+def grid_assist_off(entry, out, font_percent, save, *, run_rows=None):
+    if run_rows is None:
+        run_rows = _rows(entry, 'grid_run_rolling_bps')
+    rows = [r for r in run_rows if rolling_bps._grid_config_cells(r)[-1] == 'Off']
     if not rows:
         return []
     fields = ('bps_q1','bps_median','bps_q3','bps_peak','rt_median_s','rt_q1_s','rt_q3_s','grid_cells')
@@ -223,6 +227,66 @@ def grid_assist_off(entry, out, font_percent, save):
     path = out/'X08_Online_Grid_BPS_TTT_Assist_Off.png'
     save(fig,path,font_percent)
     return [path]
+
+
+def report_grid_behavior(entry, work, report, sources, out, font_percent, save):
+    """Include eligible CSV-only runs in the published X08 Grid figures."""
+    from .core.run_axis import report_run_axes
+    from .sections.s13_online_behavior_v1.section import behavior_figure
+
+    run_rows = _rows(entry, 'grid_run_rolling_bps')
+    category = out.parent
+    csv_summary = category/'CSV行为分析'/'summary_all_runs'
+    summary_path = csv_summary/'run_summary.csv'
+    metrics_path = csv_summary/'run_metrics.csv'
+    if not summary_path.is_file() or not metrics_path.is_file():
+        return grid_assist_off(entry, out, font_percent, save)
+
+    known = {Path(row['run_key']) for row in run_rows}
+    extra = [r for r in storage.read_table(summary_path, limit=1000000)
+             if Path(r['run_key']) not in known]
+    if not extra:
+        return grid_assist_off(entry, out, font_percent, save)
+
+    sessions = _rows(entry, 'grid_sessions')
+    metrics = {Path(r['folder']): r for r in storage.read_table(metrics_path, limit=1000000)
+               if r.get('status') == 'ok'}
+    records = list(report['recordings'])
+    for row in extra:
+        folder = Path(row['run_key'])
+        date = datetime.strptime(row['date'].replace('-', ''), '%Y%m%d').date().isoformat()
+        label = f'{date[5:]} · online · Grid · {folder.name}'
+        sessions.append(dict(metrics[folder], session=label, date=date, run_key=str(folder)))
+        run_rows.append(dict(row, date=date, run=label))
+        records.append(dict(label=label, date=date, run_group=str(folder), task_mode='grid', online=True))
+
+    def numeric(rows, fields):
+        return [dict(r, **{field: _finite(r.get(field)) for field in fields}) for r in rows]
+
+    sessions = numeric(sorted(sessions, key=lambda r: (r['date'], r['session'])),
+                       ('success_pct', 'rt_median_s', 'rt_q1_s', 'rt_q3_s'))
+    for row in sessions:
+        for field in ('attempts', 'successes'):
+            row[field] = int(row[field])
+    run_rows = numeric(sorted(run_rows, key=lambda r: (r['date'], r['run'])),
+                       ('bps_median', 'bps_q1', 'bps_q3', 'bps_peak',
+                        'rt_median_s', 'rt_q1_s', 'rt_q3_s', 'grid_cells'))
+    pngs = [work/path for src in sources if src['section'] == 'x08' for path in src['pngs']
+            if (work/path).is_relative_to(category)]
+    session_png = next(p for p in pngs if p.name.endswith('Online_Grid_Behavior.png'))
+    run_png = next(p for p in pngs if p.name.endswith('Online_Grid_Run_Rolling_BPS_Summary.png'))
+    with report_run_axes(records, report.get('online_lag_by_run')), TemporaryDirectory(dir=out) as tmp:
+        stage = Path(tmp)
+        save(behavior_figure(sessions, 'grid', 'Online Grid Behavior', session_labels=True),
+             stage/session_png.name, font_percent)
+        _, fig = rolling_bps.grid_run_figure(run_rows)
+        save(fig, stage/run_png.name, font_percent)
+        assist = grid_assist_off(entry, stage, font_percent, save, run_rows=run_rows)
+        (stage/session_png.name).replace(session_png)
+        (stage/run_png.name).replace(run_png)
+        for path in assist:
+            path.replace(out/path.name)
+    return [out/path.name for path in assist]
 
 
 def _save_daily_kf(fig, path, font_percent):
@@ -258,8 +322,8 @@ def render_report_extras(work, report, entries, sources, font_percent, send, fai
         steps.append(('速度 R² 趋势图', lambda: velocity_trends(
             velocity_summary_entries(offline), labels, destination(CATEGORIES[3]), font_percent, _save_png)))
     if x08:
-        steps.append(('Assist Off 在线 Grid 图', lambda: grid_assist_off(
-            x08, destination(CATEGORIES[5]), font_percent, _save_png)))
+        steps.append(('在线 Grid 汇总与 Assist Off 图', lambda: report_grid_behavior(
+            x08, work, report, sources, destination(CATEGORIES[5]), font_percent, _save_png)))
     files = []
     for title, export in steps:
         try:

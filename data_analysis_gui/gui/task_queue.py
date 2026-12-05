@@ -33,7 +33,11 @@ class Task:
 
     @property
     def job(self):
-        return self.request['jobs'][0]
+        if self.request['jobs']:
+            return self.request['jobs'][0]
+        report = self.request['report']
+        return dict(section='report', recordings=report.get('offline_behavior_folders', [])
+                    + report.get('online_behavior_folders', []))
 
     @property
     def label(self):

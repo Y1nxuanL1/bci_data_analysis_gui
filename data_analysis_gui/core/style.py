@@ -1,6 +1,8 @@
 """Figure style shared by all sections (English figure text keeps fonts portable)."""
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import os
 from pathlib import Path
 import re
@@ -17,6 +19,8 @@ MISSING = '#d6d4cf'
 DEFAULT_FONT_PERCENT = 100  # Legacy request field; exports use fixed point sizes.
 TITLE_PT, LABEL_PT, TICK_PT = 18, 14, 11
 FONT_POLICY = 'titles18-labels14-ticks11-v1'
+REPORT_LAYOUT = 'compact-with-text-clearance-v1'
+_report_compact = ContextVar('report_compact_layout', default=False)
 _MISSING_GLYPH = r'Glyph .* missing from (?:the )?(?:current )?font'
 _CJK = re.compile(r'[㐀-鿿豈-﫿]')
 _RUN_ID = re.compile(r'\brun[- ]?\d+', re.IGNORECASE)
@@ -94,6 +98,83 @@ def finish_figure(figure, font_percent=DEFAULT_FONT_PERCENT):
             text.set_fontsize(LABEL_PT)
     _fit_figure_text(figure)
     figure._font_policy = FONT_POLICY
+    if _report_compact.get() and not getattr(figure, '_report_layout_checked', False):
+        _compact_report_figure(figure)
+
+
+@contextmanager
+def compact_report_layout():
+    """Apply the report sizing policy without changing standalone exports."""
+    token = _report_compact.set(True)
+    try:
+        yield
+    finally:
+        _report_compact.reset(token)
+
+
+def _text_geometry(figure, canvas):
+    from matplotlib.text import Text
+
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    boxes = {}
+    for text in figure.findobj(Text):
+        if not text.get_visible() or not text.get_text().strip():
+            continue
+        box = text.get_window_extent(renderer)
+        if np.isfinite(box.extents).all() and box.width > 0 and box.height > 0:
+            boxes[id(text)] = box
+    ordered = sorted(boxes.items(), key=lambda item: item[1].x0)
+    overlap = set()
+    for i, (left_id, left) in enumerate(ordered):
+        for right_id, right in ordered[i+1:]:
+            if right.x0 >= left.x1 - 1:
+                break
+            if min(left.y1, right.y1) - max(left.y0, right.y0) > 1:
+                overlap.add(frozenset((left_id, right_id)))
+    return boxes, overlap
+
+
+def _compact_report_figure(figure):
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from matplotlib.layout_engine import ConstrainedLayoutEngine
+    from matplotlib.text import Text
+
+    figure._report_layout_checked = True
+    width, height = figure.get_size_inches()
+    # Dense electrode maps and fixed-aspect diagrams keep their calibrated geometry.
+    if (not figure.axes or height < 4.5 or len(figure.findobj(Text)) > 460
+            or any(ax.get_aspect() != 'auto' or ax.name != 'rectilinear' for ax in figure.axes)):
+        return
+    previous_canvas = figure.canvas
+    canvas = FigureCanvasAgg(figure)
+    engine = figure.get_layout_engine()
+    previous_pads = engine.get() if isinstance(engine, ConstrainedLayoutEngine) else None
+    accepted = False
+    try:
+        original_boxes, original_overlap = _text_geometry(figure, canvas)
+        original_height = figure.bbox.height
+        if previous_pads:
+            engine.set(h_pad=min(previous_pads['h_pad'], .035),
+                       hspace=min(previous_pads['hspace'], .035))
+        for factor in (.87, .94):
+            figure.set_size_inches(width, max(4.2, factor * height), forward=False)
+            boxes, overlaps = _text_geometry(figure, canvas)
+            if overlaps - original_overlap:
+                continue
+            if any((box.y0 < -2 and old.y0 >= -2)
+                   or (box.y1 > figure.bbox.height + 2 and old.y1 <= original_height + 2)
+                   for key, box in boxes.items() if (old := original_boxes.get(key)) is not None):
+                continue
+            accepted = True
+            break
+    finally:
+        if not accepted:
+            figure.set_size_inches(width, height, forward=False)
+            if previous_pads:
+                engine.set(**previous_pads)
+            canvas.draw()
+        figure.set_canvas(previous_canvas)
 
 
 def _fit_figure_text(figure):
