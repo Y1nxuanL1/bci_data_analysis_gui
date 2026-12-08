@@ -225,7 +225,7 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
     run_count = len({report_run_group(r) for r in recordings} | {str(Path(p).resolve()) for p in behavior_folders+online_behavior_folders})
     first_date,last_date = date_range or (dates[0],dates[-1])
     return jobs, dict(
-        name=f'{first_date}_{last_date}_{run_count}runs', offline_behavior_folders=behavior_folders, analysis_excluded_dates=sorted(excluded_dates), root=str(REPORT_ROOT),
+        name=f'{last_date}_from_{first_date}_{run_count}runs', offline_behavior_folders=behavior_folders, analysis_excluded_dates=sorted(excluded_dates), root=str(REPORT_ROOT),
         online_behavior_folders=online_behavior_folders,
         include_run_exports=bool(include_run_exports),
         run_count=run_count, recording_count=len(recordings),

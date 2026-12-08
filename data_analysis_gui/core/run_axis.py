@@ -11,7 +11,7 @@ from matplotlib.transforms import Bbox
 
 _recordings = ContextVar('report_run_axis_recordings', default=None)
 _lag_by_run = ContextVar('report_run_axis_lag_by_run', default=None)
-RUN_AXIS_VERSION = 'run-config-table-v1'
+RUN_AXIS_VERSION = 'run-config-table-v2'
 ONLINE_LAG_LABEL = '解码延迟'
 
 

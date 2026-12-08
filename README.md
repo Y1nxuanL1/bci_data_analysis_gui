@@ -15,9 +15,9 @@ uv run --locked python app.py
 ```
 
 独立 Python 3.11 环境，依赖 numpy / scipy / matplotlib / pyxdf / umap-learn；不需要安装 Decoder SDK（见「Decoder」）。
-默认数据根目录 `E:/AitBCI/data/keaiduo`（顶栏可改，或设环境变量 `DATA_ANALYSIS_GUI_DATA_ROOT`）；物理布局默认
-`channel_layout/天枢3.0_ChannelMap.xlsx`，读取其中的 `Channel# / Shank / Elec#` 表。
+本机默认数据根目录为 `D:/AitBCI/data/keaiduo`，也可在顶栏选择 `D:/AitBCI/data/hanhuo`。其他电脑默认使用 `E:/AitBCI/data/keaiduo`，可用 `DAGUI_DATA_ROOT` 覆盖。keaiduo 的物理布局默认读取 `channel_layout/TS3.0_ChannelMap_Final.xlsx`。本机映射校验值见下方的一键报告说明。
 旧默认布局偏好自动升级为新表，自定义路径继续保留；原 128×8 数值表仍可手动选择。缺失时其他图退回电极 ID 网格，S14 明确提示缺少新表。界面偏好保存在 `.local/preferences.json`。
+本机验证的最终通道映射为 `D:/AitBCI/data/keaiduo/channel_layout/TS3.0_ChannelMap_Final.xlsx`，SHA-256 为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec`。
 
 单记录分析新增 **S14 · 解码权重与电极深度**：继承 S10 的 bin、窗口、sqrt 和训练参数，
 对当前 run 全量拟合 Ridge（默认）或 Velocity KF。输出 |wx|、|wy|、sqrt(wx²+wy²) 的热力图和数值图，共六张，
@@ -100,7 +100,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 - **顶部进度条**：显示已结束/总任务数、等待数、失败数、停止数及当前任务。每个分析在独立 worker 子进程中执行；运行期间可继续提交，任务按顺序排队。任务提交时固定记录、section 参数、筛选、布局、是否强制重算及输出目录，后续修改界面不会改变已提交任务；同设置的等待/运行任务不会重复提交。
   「停止当前」直接终止当前分析进程，之后继续执行等待任务；「清空待执行」只移除等待任务。任务队列窗口显示每项状态和进度，双击可核对提交时的设置；「日志」查看输出。关闭程序会停止当前任务并清空等待任务，队列不跨重启恢复；已完整保存的结果保留，中断的 partial 结果不作为有效缓存。
 - **标题栏**：`单记录分析 Single-session` / `跨记录分析 Cross-session`；`⚡ 一键计算 Compute All` 在后台运行当前模式下的全部分析项目
-- **跨记录一键报告**：勾选记录后点击「一键报告」，按数据与实验范式、通道稳定性、通讯稳定性、离线解码、在线 CO8 行为、在线 Grid 行为六类整理 PNG。原计算目录保持不变，额外副本保存到 `E:\AitBCI\data_analysis_gui_output\keaiduo\report\起始日期_结束日期_Nruns_v1`，同日期范围和run数量再次生成时递增版本。离线解码仅使用离线 CO8/Grid，在线行为仅使用对应在线记录；缺少某类记录时明确跳过，计算失败时保留可用图片并标记未完成。「报告文件夹」可打开最近生成的报告；`report.json` 记录所选记录、来源和生成状态。
+- **跨记录一键报告**：勾选记录后点击「一键报告」，按数据与实验范式、通道稳定性、通讯稳定性、离线解码、在线 CO8 行为、在线 Grid 行为六类整理 PNG。原计算目录保持不变，额外副本保存到输出目录的 `report/结束日期_from_起始日期_Nruns_v1`，例如 `2026-12-05_from_2026-11-30_46runs_v2`。同日期范围和 run 数量再次生成时递增版本。离线解码仅使用离线 CO8/Grid，在线行为仅使用对应在线记录；缺少某类记录时明确跳过，计算失败时保留可用图片并标记未完成。「报告文件夹」可打开最近生成的报告；`report.json` 记录所选记录、来源和生成状态。
 - **报告空间图**：X01 同时导出 default 电极 ID 网格与 physical 真实排列；真实排列采用 TS3.0_ChannelMap_Final.xlsx。新增 `07_方向调谐_S05` 和 `08_解码权重_S14`，均包含 `runs` 与 `summary_all_runs`。S05 输出 tuning 的 mean 图；S14 输出 |wx|、|wy|、norm 的 mean/median 和深度权重/二值事件率分布。支持 Electrode #、Depth、去掉 Shank1 的 7shank（保留2～8编号）。轴向距离取自最终工作簿；summary只包括本次勾选记录，缺测排除，未检验不当作未调谐。S14 沿用本报告 S10 参数独立拟合。
   （单日：所选多份记录各自的全部单日 section，勾选全部记录选项则使用所有可见记录；跨天：当前勾选记录 × 全部跨天 section）。
   S08 需要通道配置 INI 或 Neuralinsight 日志、S11 只对 online 记录运行，不满足时自动跳过。计算期间可继续浏览，完成一项显示一项。
@@ -114,7 +114,9 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 - **结果查看**：每张图以 300 dpi PNG 预览（适应宽度 / 整页 / 100%，Ctrl+滚轮缩放、拖动平移），
   按钮打开 PNG / SVG / PDF / CSV、绘图数据表、「计算方式」和结果文件夹；另有 Summary 与统一的 Table View 标签页，所有结果表通过 Prev / Next 和下拉框切换，按需加载。
 
-GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m data_analysis_gui.cli --data D:/AitBCI/keaiduo --report 2026-11-23 2026-12-05`。
+本机录制数据按被试存放在 `D:/AitBCI/data/keaiduo` 和 `D:/AitBCI/data/hanhuo`。GUI 在本机默认打开 keaiduo，分析 hanhuo 时可选择其数据目录，或通过命令行 `--data D:/AitBCI/data/hanhuo` 指定。
+
+GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m data_analysis_gui.cli --data D:/AitBCI/data/keaiduo --report 2026-11-23 2026-12-05`。
 
 报告请求可通过在线和离线行为目录纳入只有有效行为 CSV 的 run。在线 Grid 汇总会合入这些 run 的行为数据，Assist Off 图仍按归档辅助设置筛选。如果请求提供 `online_lag_by_run`，相关 run 汇总图在表格末行显示「解码延迟」，单位为 bin。0 表示脑控无延迟，离线摇杆标为 `-`。离线训练使用的 lag 单独记录。
 
@@ -330,7 +332,7 @@ X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内
 批量核对时可先生成预览：
 
 ```powershell
-uv run --locked python scripts/audit_keaiduo_archive.py --data D:/AitBCI/keaiduo --out D:/AitBCI/data_analysis_gui_output/keaiduo/naming_config_review
+uv run --locked python scripts/audit_keaiduo_archive.py --data D:/AitBCI/data/keaiduo --out D:/AitBCI/data_analysis_gui_output/keaiduo/naming_config_review
 ```
 
 审计输出逐 run 命名、XDF 信号证据、配置原始字段和逐份配置新增／缺失／值变化。已有正式 run 编号和拆分字母保留，
@@ -372,7 +374,7 @@ GUI 默认从数据根目录的 `channel_layout/TS3.0_ChannelMap_Final.xlsx` 读
 
 离线解码汇总图 `Velocity.png` 额外要求各录制通过 S10 筛选的 trial 数大于 50，并且至少一个模型的 R² 有效。原始行为 CSV 的 trial 数用于一键报告的 run 入选检查。
 
-Grid 的 BPS / TTT run 图按日期分段，下方表格按 run 对齐保存的配置。Cursor Speed 以归档中的 POS_SCALE_FACTOR 0.012 为 ×1；BC Speed 以 1.00 为 ×1；Nearby 半径 1、2、3 分别显示 3×3、5×5、7×7；在线图列出开启时的初始 Assist Speed（px/s）。配置未记录的项目显示 —。2026-11-11 归档缺少 Next Target 和 Nearby Target 标志时，按已确认的设置显示 Off。
+Grid 的 BPS / TTT run 图按日期分段，下方表格按 run 对齐保存的配置。Cursor Speed 以归档中的 POS_SCALE_FACTOR 0.012 为 ×1；BC Speed 以 1.00 为 ×1；Nearby 半径 1、2、3 分别显示 3×3、5×5、7×7。报告横轴表格的「辅助速度」只对脑控显示初始辅助速度（px/s）或 Off，离线摇杆统一显示 `-`。配置未记录的项目显示 —。2026-11-11 归档缺少 Next Target 和 Nearby Target 标志时，按已确认的设置显示 Off。
 
 
 一键报告也会在各分类的 `summary_all_runs` 导出每日方向调谐数量箱线图、单独的 Shank 位点图和离线双向定位的 BGA 映射 HTML、X/Y R² 独立趋势及 Vel-KF 双线趋势（按 run、按天、按天半宽），以及在线 Grid 的 Assist Off 图。R² 趋势沿用 S10 有效 trial 数大于 50 的筛选，同一 run 的有效录制先等权合并；逐日图显示中位数和 Q1–Q3。Assist Off 图只使用配置明确关闭辅助的 run。补图路径记录在 `report.json` 的 `supplementary_files`。S14 继续按选中日期生成逐日汇总，历史单独补画的 2026-11-10 不会进入未选中该日的新报告。
@@ -383,7 +385,7 @@ Grid 的 BPS / TTT run 图按日期分段，下方表格按 run 对齐保存的�
 
 ```powershell
 $env:OPENBLAS_NUM_THREADS = "4"
-uv run python scripts/kao_hmm_cv.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_cv_202611_202612
+uv run python scripts/kao_hmm_cv.py D:/AitBCI/data/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_cv_202611_202612
 ```
 
 - 同一日期的录制始终在同一折。每折用其余四折估计 PCA、move/stop 高斯发射、状态转移与速度 KF。电极列按所有纳入 XDF 流头共有的电极 ID 对齐。实验使用 XDF 内嵌电极 ID，无外部映射工作簿依赖。
@@ -398,7 +400,7 @@ uv run python scripts/kao_hmm_cv.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gu
 ```powershell
 $cursorTasks = "D:/AitBCI/CursorTasks_namedpipe"
 $env:OPENBLAS_NUM_THREADS = "4"
-& "$cursorTasks/.venv/Scripts/python.exe" scripts/kao_hmm_joystick.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 --cursor-tasks $cursorTasks
+& "$cursorTasks/.venv/Scripts/python.exe" scripts/kao_hmm_joystick.py D:/AitBCI/data/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 --cursor-tasks $cursorTasks
 ```
 
 训练 run 必须有可用 XDF、行为 trial 数严格大于 50，且归档配置、说明或运行日志确认使用摇杆。缺行为 CSV 时使用 XDF 中可对齐的完整 trial 数。主结果用同日同任务，跨日用同任务且能对齐电极的最近日期，距离相同优先较早日期。没有同日同任务训练源时，另列同日异任务回放。电极按各训练与测试配对的 XDF 内嵌电极 ID 取交集，无外部工作簿。
@@ -412,7 +414,7 @@ PVKF 调用 CursorTasks_namedpipe 的训练器，以原始 spike 帧训练 lag +
 先生成上节的原始帧缓存，再运行：
 
 ```powershell
-uv run python scripts/kao_hmm_dwell_windows.py D:/AitBCI/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_dwell200_windows
+uv run python scripts/kao_hmm_dwell_windows.py D:/AitBCI/data/keaiduo D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_joystick_202611_202612 D:/AitBCI/data_analysis_gui_output/keaiduo/kao_hmm_dwell200_windows
 ```
 
 使用 11/11、11/20、11/23 的 0.20 s Grid，以成功采集事件向前 200 ms 为参考区间。三个训练窗口在该区间居中。同日模型用当天摇杆训练，多日模型用另两天摇杆训练。逐帧比较统一用完整 200 ms 作为测试参考，点击比较取首次连续两帧概率超过 0.8 的触发。输出包括逐日、逐 XDF 指标、训练与测试配对和 18 个模型参数。

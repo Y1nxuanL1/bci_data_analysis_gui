@@ -199,7 +199,8 @@ def figure(rows,mode,title,*,label_all_points=False,show_notes=True,samples=None
                       for label in labels), default=0) / 72
     table_rows = [dict(date=r['date'], run=r['run'], run_key=r['run_folder'],
                        task='CO8' if r['mode']=='centerout' else 'Grid',
-                       online=r['control']=='BCI') for r in rows] if run_axis.enabled() else []
+                       online={'BCI': True, 'Joystick': False}.get(r['control']))
+                  for r in rows] if run_axis.enabled() else []
     columns = run_axis.run_columns(table_rows) if table_rows else None
     footer_height = .19 * len(columns[0]) + .48 if columns else tick_depth + .68
     if show_notes:

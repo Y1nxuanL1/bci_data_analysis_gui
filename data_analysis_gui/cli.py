@@ -62,6 +62,7 @@ def main(argv=None) -> int:
     ap.add_argument('--synthetic', action='store_true', help='synthetic sessions; writes to --out without caching')
     ap.add_argument('--out', default=str(C.LOCAL_DIR / 'synthetic'), help='folder for --synthetic results')
     args = ap.parse_args(argv)
+    args.data = str(C.resolve_local_data_path(args.data))
     if args.output is None:
         args.output = str(C.default_output_root(args.data))
     for stream in (sys.stdout, sys.stderr):

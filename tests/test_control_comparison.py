@@ -118,6 +118,37 @@ def test_report_lag_is_last_table_row_and_preserves_zero():
             if text.get_position()[1] == table.get_yticks()[-1]] == ['6', '0']
 
 
+def test_report_assist_speed_cells_only_apply_to_bci(tmp_path):
+    from data_analysis_gui.control_comparison import figure
+    from data_analysis_gui.core.run_axis import report_run_axes
+    from data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
+
+    rows = []
+    for number, (bci, assist_enabled, speed) in enumerate(
+            [(False, True, 50), (False, True, 100), (False, True, 200), (False, False, 200),
+             (True, True, 200), (True, False, 200)], 1):
+        folder = make_run(tmp_path, '20261205', number, bci=bci)
+        path = folder / 'task_config.json'
+        config = json.loads(path.read_text())
+        config['CONTROL'].update(BCI_TARGET_ASSIST_ENABLED=assist_enabled, BCI_TARGET_ASSIST_SPEED=speed)
+        path.write_text(json.dumps(config))
+        rows.append(dict(date='2026-12-05', run=str(number), plot_id=str(number),
+                         run_folder=str(folder), run_key=str(folder), mode='grid',
+                         control='BCI' if bci else 'Joystick',
+                         bps_median=3, bps_q1=2, bps_q3=4, bps_peak=5))
+
+    def assist_cells(table):
+        labels = [label.get_text() for label in table.get_yticklabels()]
+        row_index = labels.index('辅助速度')
+        return [text.get_text() for text in table.texts if text.get_position()[1] == row_index]
+
+    with report_run_axes([]):
+        mixed = figure(rows, None, 'Report')
+    _, offline = grid_run_figure(rows[:4], online=False, show_assist=True)
+    assert assist_cells(mixed.axes[-1].child_axes[0]) == ['-', '-', '-', '-', '200', 'Off']
+    assert assist_cells(offline.axes[-1]) == ['-', '-', '-', '-']
+
+
 def test_daily_statistics_group_by_day_paradigm_and_control():
     from data_analysis_gui.control_comparison import daily_figure, daily_rows
 

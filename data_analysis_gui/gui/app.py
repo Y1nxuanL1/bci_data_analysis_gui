@@ -1684,8 +1684,7 @@ class CrossView(ttk.Frame, StatusMixin):
             self.refresh_status()
 
     def open_report_folder(self):
-        from ..reporting import REPORT_ROOT
-        open_path(self.report_folder or REPORT_ROOT)
+        open_path(self.report_folder or self.app.output_path() / 'report')
 
     def _on_event(self, event):
         paths=event.get('recording_paths')

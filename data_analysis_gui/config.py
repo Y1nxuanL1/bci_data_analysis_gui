@@ -11,8 +11,22 @@ PREFERENCES_PATH = LOCAL_DIR / 'preferences.json'
 EXPORT_DIR = LOCAL_DIR / 'exports'
 
 # Overridable via preferences or the environment; never required to exist.
-LOCAL_DATA_ROOT = Path('D:/AitBCI/keaiduo')
-DEFAULT_DATA_ROOT = Path(os.environ.get('DAGUI_DATA_ROOT') or (LOCAL_DATA_ROOT if LOCAL_DATA_ROOT.is_dir() else 'E:/AitBCI/data/keaiduo'))
+LOCAL_DATA_ROOT = Path('D:/AitBCI/data/keaiduo')
+
+
+def resolve_local_data_path(value) -> Path:
+    path = Path(value)
+    for subject in ('keaiduo', 'hanhuo'):
+        previous = Path(f'D:/AitBCI/{subject}')
+        current = Path(f'D:/AitBCI/data/{subject}')
+        if path.is_absolute() and path.is_relative_to(previous) and current.is_dir():
+            return current / path.relative_to(previous)
+    return path
+
+
+DEFAULT_DATA_ROOT = resolve_local_data_path(
+    os.environ.get('DAGUI_DATA_ROOT') or (LOCAL_DATA_ROOT if LOCAL_DATA_ROOT.is_dir() else 'E:/AitBCI/data/keaiduo')
+)
 BASE_LAYOUT_XLSX = DEFAULT_DATA_ROOT / 'channel_layout' / '天枢3.0_ChannelMap.xlsx'
 _DATED_LAYOUTS = sorted(BASE_LAYOUT_XLSX.parent.glob('天枢3.0_ChannelMap[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].xlsx'))
 DEFAULT_LAYOUT_XLSX = DEFAULT_DATA_ROOT / 'channel_layout' / 'TS3.0_ChannelMap_Final.xlsx'
@@ -60,6 +74,9 @@ C_X, C_Y, C_VX, C_VY, C_TX, C_TY, C_BLOCK, C_ORDER, C_TRIAL, C_ACTIVE = 2, 3, 4,
 def load_preferences() -> dict:
     try:
         values = json.loads(PREFERENCES_PATH.read_text(encoding='utf-8'))
+        for key in ('data_root', 'layout_path'):
+            if values.get(key):
+                values[key] = str(resolve_local_data_path(values[key]))
         # Upgrade the previous built-in default; retain explicit custom layouts.
         saved = values.get('layout_path', '')
         if not saved or Path(saved).name.startswith('天枢3.0_ChannelMap') or Path(saved).name == LEGACY_LAYOUT_XLSX.name:
@@ -70,6 +87,8 @@ def load_preferences() -> dict:
                 return
             if node.get('depth_csv') and Path(node['depth_csv']).name in (LEGACY_DEPTH_CSV.name, DEFAULT_DEPTH_CSV.name):
                 node['depth_csv'] = ''
+            elif node.get('depth_csv'):
+                node['depth_csv'] = str(resolve_local_data_path(node['depth_csv']))
             for child in node.values():
                 upgrade_depth(child)
         upgrade_depth(values)

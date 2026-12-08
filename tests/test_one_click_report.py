@@ -75,7 +75,7 @@ def test_csv_only_report_selection_and_queue(tmp_path):
     assert [r['trials'] for r in run_filter['behavior_only']] == [50]
     assert [r['trials'] for r in run_filter['excluded']] == [49]
     jobs, report = report_plan(recordings, lambda s: s.defaults(), online_behavior_folders=folders[True])
-    assert not jobs and report['name'] == '2026-12-05_2026-12-05_1runs'
+    assert not jobs and report['name'] == '2026-12-05_from_2026-12-05_1runs'
     item, = TaskQueue(queue.Queue()).submit(dict(report=report, jobs=[]), None)
     assert item.job['recordings'] == folders[True]
 
@@ -145,8 +145,8 @@ def test_report_plan_and_queue_keep_one_frozen_report(report_request):
     assert len(added) == 1 and len(added[0].request['jobs']) == len(request['jobs'])
     assert not manager.submit(request, None)
     request['report']['name'] = 'changed'
-    assert added[0].request['report']['name'] == '2026-11-01_2026-11-04_4runs'
-    assert added[0].label == '一键报告 · 2026-11-01_2026-11-04_4runs'
+    assert added[0].request['report']['name'] == '2026-11-04_from_2026-11-01_4runs'
+    assert added[0].label == '一键报告 · 2026-11-04_from_2026-11-01_4runs'
 
 
 def seed_cache(request):
@@ -197,12 +197,13 @@ def test_report_cached_sources_copies_and_derivatives_preserve_originals(report_
     completed = [e for e in events if e['event'] == 'complete']
     assert len(completed) == 1
     folder = Path(completed[0]['folder'])
-    assert folder.name == '2026-11-01_2026-11-04_4runs_v1'
+    assert folder.name == '2026-11-04_from_2026-11-01_4runs_v1'
     assert {p.name for p in folder.iterdir() if p.is_dir()} == set(CATEGORIES + SPATIAL_CATEGORIES)
     manifest = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     assert manifest['complete'] and not manifest['failures']
     assert manifest['run_count'] == 4 and manifest['recording_count'] == 4
     assert manifest['report_version'] == 1
+    assert manifest['folder_name'] == folder.name
     copied = [folder / p for entry in manifest['sources'] for p in entry['pngs']]
     assert len(copied) == len(sources)
     assert all(path.read_bytes() == original for path, original in sources.items())
@@ -252,7 +253,7 @@ def test_report_counts_multiple_xdf_in_one_run_once(tmp_path):
     _, report = report_plan([early, main, split], lambda section: section.defaults())
     assert report['run_count'] == 2
     assert report['recording_count'] == 3
-    assert report['name'] == '2026-11-06_2026-11-06_2runs'
+    assert report['name'] == '2026-11-06_from_2026-11-06_2runs'
     assert report['include_run_exports'] is False
 
 

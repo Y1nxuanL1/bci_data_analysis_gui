@@ -240,7 +240,7 @@ def grid_run_config_path(run_key):
     return next((p for p in (folder/'config/task_config.json', folder/'task_config.json') if p.is_file()), None)
 
 
-def _grid_config_cells(row):
+def _grid_config_cells(row, *, online=None):
     folder = Path(row.get('run_key') or '')
     match = RUN_PREFIX.match(folder.name)
     run = str(int(match['number'])) + (match['part'] or '') if match else row['run']
@@ -265,14 +265,20 @@ def _grid_config_cells(row):
         nearby = False if nearby is None else nearby
     radius = fields['nearby_radius']
     assist = fields['bci_target_assist_speed']
+    assist_enabled = fields['bci_target_assist_enabled']
+    if row.get('online', online) is False:
+        assist_label = '-'
+    elif assist_enabled is True and isinstance(assist, (int, float)):
+        assist_label = f'{assist:g}'
+    else:
+        assist_label = switch(assist_enabled)
     dwell = fields['dwell_s']
     return (
         run, multiplier(fields['joystick_gain'], .012), multiplier(fields['bci_velocity_scale'], 1.),
         f'{dwell:g}' if isinstance(dwell, (int, float)) and math.isfinite(dwell) else '—',
         switch(next_target),
         f'{2*radius+1}×{2*radius+1}' if nearby is True and radius in (1, 2, 3) else switch(nearby),
-        f'{assist:g}' if fields['bci_target_assist_enabled'] is True and isinstance(assist, (int, float))
-        else switch(fields['bci_target_assist_enabled']),
+        assist_label,
     )
 
 
@@ -298,7 +304,7 @@ def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language, lags
         fields = [translations[field] for field in fields]
     cells = []
     for row in rows:
-        run, cursor, bc, dwell, next_target, nearby, assist = _grid_config_cells(row)
+        run, cursor, bc, dwell, next_target, nearby, assist = _grid_config_cells(row, online=online)
         values = [run, cursor]
         if online:
             values.append(bc)
