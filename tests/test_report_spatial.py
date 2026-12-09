@@ -2,12 +2,12 @@
 from pathlib import Path
 
 import numpy as np
-from data_analysis_gui.report_spatial import channel_statistics,daily_channel_statistics,depth_bins,sites_figure
-from data_analysis_gui.reporting import report_plan,SPATIAL_CATEGORIES
-from data_analysis_gui.core.catalog import Recording
-from data_analysis_gui.core.channels import read_layout
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
-from data_analysis_gui import config as C
+from bci_data_analysis_gui.report_spatial import channel_statistics,daily_channel_statistics,depth_bins,sites_figure
+from bci_data_analysis_gui.reporting import report_plan,SPATIAL_CATEGORIES
+from bci_data_analysis_gui.core.catalog import Recording
+from bci_data_analysis_gui.core.channels import read_layout
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
+from bci_data_analysis_gui import config as C
 
 def test_binary_summary_excludes_missing_and_untested_and_retains_ties():
     runs=[[dict(channel_0based=0,tuning=1),dict(channel_0based=1,tuning=1)],
@@ -64,7 +64,7 @@ def test_electrode_axis_is_one_to_128_and_values_follow_positions():
 
 
 def test_x01_both_layouts_display_shared_one_based_axis():
-    from data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
+    from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
     for layout in (None,read_layout()):
         fig=SECTION.maps(layout,{'max':np.zeros((2,1024))},['run001','run002'],{'map_quantity':'max_code'})
         ax=fig.axes[0]
@@ -86,8 +86,8 @@ def test_report_excluded_date_retains_explicit_offline_behavior(tmp_path):
 
 def test_run_export_switch_preserves_summary_numbers(tmp_path,monkeypatch):
     from matplotlib.figure import Figure
-    from data_analysis_gui import report_spatial as module
-    from data_analysis_gui import storage
+    from bci_data_analysis_gui import report_spatial as module
+    from bci_data_analysis_gui import storage
     monkeypatch.setattr(Figure,'savefig',lambda *a,**k:None)
     monkeypatch.setattr(module,'sites_figure',lambda *a,**k:Figure())
     entries=[]

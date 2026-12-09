@@ -21,7 +21,7 @@ sys.path.insert(0,str(ROOT/'.local/lfp_protocol_deps'))
 sys.path.insert(0,str(PROTOCOL))
 from read_lfp import read_lfp
 from implant_decoder_pb2 import ImplantDecoderFrame
-from data_analysis_gui.core.xdf_io import load_streams
+from bci_data_analysis_gui.core.xdf_io import load_streams
 
 SOURCE=Path('E:/AitBCI/data/keaiduo/20261111/run-009-CO8-offline-LFP')
 OUT=ROOT/'output/lfp_20261111_run009'

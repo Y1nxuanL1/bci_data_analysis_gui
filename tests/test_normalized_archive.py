@@ -3,9 +3,9 @@ import json
 import xml.etree.ElementTree as ET
 import pytest
 
-from data_analysis_gui.core import catalog
-from data_analysis_gui.core.crossday import recording_label
-from data_analysis_gui.core.session import recording_window_policy
+from bci_data_analysis_gui.core import catalog
+from bci_data_analysis_gui.core.crossday import recording_label
+from bci_data_analysis_gui.core.session import recording_window_policy
 
 
 @pytest.mark.parametrize('flat', [False, True])
@@ -52,7 +52,7 @@ def test_unrecognized_metadata_does_not_replace_legacy_condition(tmp_path):
 
 def test_complete_behavior_csv_is_assigned_only_to_main_recording(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.core.behavior import source_files
+    from bci_data_analysis_gui.core.behavior import source_files
 
     session = tmp_path / 'sessions' / 'session-20261111-113117'
     xdf = session / 'xdf'
@@ -72,7 +72,7 @@ def test_complete_behavior_csv_is_assigned_only_to_main_recording(tmp_path):
 
 def test_unannotated_multiple_recordings_do_not_guess_a_csv_assignment(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.core.behavior import source_files
+    from bci_data_analysis_gui.core.behavior import source_files
 
     xdf = tmp_path / 'xdf'
     xdf.mkdir()
@@ -86,7 +86,7 @@ def test_unannotated_multiple_recordings_do_not_guess_a_csv_assignment(tmp_path)
 
 def test_flat_run_keeps_model_lookup_scoped_to_its_own_metadata(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
+    from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
 
     day = tmp_path / '20261109'
     run = day / 'custom-run'
@@ -107,7 +107,7 @@ def test_explicit_empty_note_does_not_mislabel_online_recording_as_manual(tmp_pa
 
 def test_behavior_bundle_supports_new_root_csv_and_task_log(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.core.behavior import source_files
+    from bci_data_analysis_gui.core.behavior import source_files
     folder=tmp_path/'20261118'/'run-004-Grid-offline-8x8'
     (folder/'xdf').mkdir(parents=True);(folder/'logs').mkdir()
     xdf=folder/'xdf/recording.xdf';xdf.write_bytes(b'xdf')

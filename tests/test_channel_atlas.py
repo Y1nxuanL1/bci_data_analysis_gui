@@ -1,10 +1,10 @@
 """Channel coverage, source-significance selection and independent y-axis regression."""
 import numpy as np
 
-from data_analysis_gui.core.channel_atlas import append_anova_atlas, append_psth_atlas, channel_pages
-from data_analysis_gui.gui.widgets import group_series
-from data_analysis_gui.sections.base import SectionResult
-from data_analysis_gui.sections.s06_psth_v1.section import smooth
+from bci_data_analysis_gui.core.channel_atlas import append_anova_atlas, append_psth_atlas, channel_pages
+from bci_data_analysis_gui.gui.widgets import group_series
+from bci_data_analysis_gui.sections.base import SectionResult
+from bci_data_analysis_gui.sections.s06_psth_v1.section import smooth
 
 
 def test_page_coverage_order_and_empty_significant_set():

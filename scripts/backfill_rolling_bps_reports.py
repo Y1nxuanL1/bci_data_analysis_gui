@@ -9,14 +9,14 @@ import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import storage
-from data_analysis_gui.core import behavior
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.crossday import recording_label
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.reporting import CATEGORIES, REPORT_ROOT, _grid_behavior
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps, co8_bps
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.crossday import recording_label
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.reporting import CATEGORIES, REPORT_ROOT, _grid_behavior
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps, co8_bps
 
 
 def write_csv(path, rows):

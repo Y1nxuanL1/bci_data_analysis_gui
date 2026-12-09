@@ -1,8 +1,8 @@
 """Residual PCA fits regressors, feature selection, scaling and axes on training only."""
 import numpy as np
 
-from data_analysis_gui.core import analysis as A
-from data_analysis_gui.sections.s04_dimensionality_v1.residual_cv import (
+from bci_data_analysis_gui.core import analysis as A
+from bci_data_analysis_gui.sections.s04_dimensionality_v1.residual_cv import (
     cross_validate,fit_residual_pca,project_residual_pca,
 )
 

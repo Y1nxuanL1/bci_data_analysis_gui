@@ -5,10 +5,10 @@ import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.backends.backend_pdf import PdfPages
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C,storage
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.channels import read_layout
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
+from bci_data_analysis_gui import config as C,storage
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.channels import read_layout
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo')
 OUT=ROOT/'single/S14/depth_weighting_and_firing'
 KEYS=('vx_mean','vy_mean','norm_mean','event_hz_mean')

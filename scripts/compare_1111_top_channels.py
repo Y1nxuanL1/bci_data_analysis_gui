@@ -8,11 +8,11 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from matplotlib.figure import Figure
 
-from data_analysis_gui import storage
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.filters import TrialFilter, apply_filter
-from data_analysis_gui.core.analysis import oneway_anova, bh_fdr
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.filters import TrialFilter, apply_filter
+from bci_data_analysis_gui.core.analysis import oneway_anova, bh_fdr
 
 
 def main():

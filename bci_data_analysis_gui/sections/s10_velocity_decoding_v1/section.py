@@ -1,7 +1,7 @@
 """S10 v1 — continuous velocity decoding with selectable decoders.
 
 Bins follow `core.features.velocity_bins` (cursor-displacement velocity, trailing
-neural window). Every decoder in `data_analysis_gui.decoders` selected by the `decoders`
+neural window). Every decoder in `bci_data_analysis_gui.decoders` selected by the `decoders`
 param is fitted per chronological block fold (±1 block purge) by
 `decoders.cv_decode`; every number here is held-out. Decoders with a fixed
 contract bin (SDK: 20 ms) get native 20 ms bins over the same trial windows and

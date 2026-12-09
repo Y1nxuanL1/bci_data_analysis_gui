@@ -2,8 +2,8 @@
 from pathlib import Path
 import json,shutil,sys,zipfile
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import storage
-from data_analysis_gui.report_run_pool import RunPool,artifact_location,organize_artifact,atomic_json
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.report_run_pool import RunPool,artifact_location,organize_artifact,atomic_json
 
 REPORT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report').resolve()
 OLD=REPORT/'_run_pool';NEW=REPORT/'individual_runs'

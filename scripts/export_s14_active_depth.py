@@ -8,10 +8,10 @@ import numpy as np
 from matplotlib.backends.backend_pdf import PdfPages
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C, storage
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths,distribution,figure
+from bci_data_analysis_gui import config as C, storage
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths,distribution,figure
 
 
 def read_csv(path):

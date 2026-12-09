@@ -3,7 +3,7 @@
 Bins follow core `velocity_bins` (cursor-displacement velocity, trailing neural
 window), as in neural_behavior `compare_velocity_records.py`.
 
-  * within-day: Ridge and Vel-KF (`data_analysis_gui.decoders`), five
+  * within-day: Ridge and Vel-KF (`bci_data_analysis_gui.decoders`), five
     chronological block folds with ±1-block purge (`decoders.section_cv`)
   * train day i / test day j: fitted on all bins of day i using only the
     electrodes both recordings transmitted; each decoder normalises with day i

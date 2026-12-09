@@ -6,12 +6,12 @@ import sys
 import time
 
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C,storage
-from data_analysis_gui.core.catalog import describe,day_config_path
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.runner import build_context,run_section
-from data_analysis_gui.sections import versions
+from bci_data_analysis_gui import config as C,storage
+from bci_data_analysis_gui.core.catalog import describe,day_config_path
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.runner import build_context,run_section
+from bci_data_analysis_gui.sections import versions
 
 
 def main():

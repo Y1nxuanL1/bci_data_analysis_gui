@@ -1,10 +1,10 @@
 """Run sections without the GUI, through the same cache-first storage as the GUI.
 
-    uv run --locked python -m data_analysis_gui.cli --list
-    uv run --locked python -m data_analysis_gui.cli --section s01 --match 20261026
-    uv run --locked python -m data_analysis_gui.cli --section x04 --match 20261029 --match 20261030 --recompute
-    uv run --locked python -m data_analysis_gui.cli --section s05 --param s05:alpha=0.01 --match 20261026
-    uv run --locked python -m data_analysis_gui.cli --synthetic --out .local/synth      # no data needed
+    uv run --locked python -m bci_data_analysis_gui.cli --list
+    uv run --locked python -m bci_data_analysis_gui.cli --section s01 --match 20261026
+    uv run --locked python -m bci_data_analysis_gui.cli --section x04 --match 20261029 --match 20261030 --recompute
+    uv run --locked python -m bci_data_analysis_gui.cli --section s05 --param s05:alpha=0.01 --match 20261026
+    uv run --locked python -m bci_data_analysis_gui.cli --synthetic --out .local/synth      # no data needed
 
 Results go to --output (default: parallel to --data, e.g. E:/AitBCI/data/keaiduo ->
 E:/AitBCI/data_analysis_gui_output/keaiduo), in the GUI's folder layout:

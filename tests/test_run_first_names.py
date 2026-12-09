@@ -2,7 +2,7 @@ from pathlib import Path
 
 import pytest
 
-from data_analysis_gui.core.catalog import _run_label, format_run_name, run_folder
+from bci_data_analysis_gui.core.catalog import _run_label, format_run_name, run_folder
 
 
 @pytest.mark.parametrize('number,task,mode,notes,part,expected', [

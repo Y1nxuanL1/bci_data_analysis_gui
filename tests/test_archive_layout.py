@@ -6,10 +6,10 @@ import xml.etree.ElementTree as ET
 import numpy as np
 import pytest
 
-from data_analysis_gui.core import catalog
-from data_analysis_gui.core.crossday import recording_label, recording_style, session_label_color
-from data_analysis_gui.core.session import Session, recording_window_policy
-from data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.core import catalog
+from bci_data_analysis_gui.core.crossday import recording_label, recording_style, session_label_color
+from bci_data_analysis_gui.core.session import Session, recording_window_policy
+from bci_data_analysis_gui.core.synthetic import make_session
 
 
 @pytest.mark.parametrize('folder,online,condition,tag', [
@@ -59,7 +59,7 @@ def test_config_lookup_preserves_legacy_priority_and_handles_nested_segment(tmp_
 ])
 def test_long_archive_preserves_tail_and_legacy_test_policy(
         tmp_path, monkeypatch, archived, session_end, expected_stop):
-    from data_analysis_gui.core import session as module
+    from bci_data_analysis_gui.core import session as module
 
     path = tmp_path / '20261106' / ('CO8_run-003_restrained_BCI_assist200' if archived else 'test') / 'xdf' / 'r.xdf'
     r = replace(make_session(n_blocks=1).recording, path=path, date='2026-11-06')
@@ -84,7 +84,7 @@ def test_long_archive_preserves_tail_and_legacy_test_policy(
 
 
 def test_nested_segment_resolves_only_own_refit(tmp_path):
-    from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
+    from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
 
     day = tmp_path / '20261106'
     run = day / 'CO8_run-002_arm_free_BCI'

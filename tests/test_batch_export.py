@@ -5,8 +5,8 @@ from types import SimpleNamespace
 
 import pytest
 
-from data_analysis_gui.exporting import export_batch, export_result
-from data_analysis_gui.gui.task_queue import TaskQueue
+from bci_data_analysis_gui.exporting import export_batch, export_result
+from bci_data_analysis_gui.gui.task_queue import TaskQueue
 
 
 @pytest.mark.parametrize('layout', ['run', 'figure'])
@@ -66,7 +66,7 @@ def test_batch_export_does_not_duplicate_running_compute():
 
 
 def test_export_only_uses_cache_even_when_recompute_is_checked(tmp_path, monkeypatch):
-    from data_analysis_gui import worker
+    from bci_data_analysis_gui import worker
 
     folder = tmp_path / 'cache'
     (folder / 'figures').mkdir(parents=True)

@@ -8,7 +8,7 @@
 猕猴 512 通道量化事件计数 + CursorTasks 行为 XDF 的单日 / 跨天分析工作台。融合了
 `macaque_data_analysis`（GUI 风格、进度条、缓存优先的计算与存储、物理布局、在线/离线对比、Grid 方向定义）
 与 `neural_behavior`（trial QC、data_qc_v1、independent_recheck_v1 的分析方法）。代码结构参照
-`neural_behavior/code/<topic>_v<N>/`：每个 section 一个带版本号的子目录。Python 包名 `data_analysis_gui`。
+`neural_behavior/code/<topic>_v<N>/`：每个 section 一个带版本号的子目录。Python 包名 `bci_data_analysis_gui`。
 
 ## 启动
 
@@ -121,7 +121,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 
 本机录制数据按被试存放在 `D:/AitBCI/data/keaiduo` 和 `D:/AitBCI/data/hanhuo`。GUI 在本机默认打开 keaiduo，分析 hanhuo 时可选择其数据目录，或通过命令行 `--data D:/AitBCI/data/hanhuo` 指定。
 
-GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m data_analysis_gui.cli --data D:/AitBCI/data/keaiduo --report 2026-11-23 2026-12-05`。
+GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m bci_data_analysis_gui.cli --data D:/AitBCI/data/keaiduo --report 2026-11-23 2026-12-05`。
 
 报告请求可通过在线和离线行为目录纳入只有有效行为 CSV 的 run。在线 Grid 汇总会合入这些 run 的行为数据，Assist Off 图仍按归档辅助设置筛选。如果请求提供 `online_lag_by_run`，相关 run 汇总图在表格末行显示「解码延迟」，单位为 bin。0 表示脑控无延迟，离线摇杆标为 `-`。离线训练使用的 lag 单独记录。
 
@@ -229,7 +229,7 @@ PCA 展示方差谱、PC1–PC2 / PC2–PC3、各 PC 与总发放率和真实经
 UMAP 默认启用，同一嵌入按方向、block、总发放率着色，并展示相对 PCA2 的邻域可信度（最多固定种子抽样评价 2000 个 trial）；可调整邻居数（默认 15）、最小距离（默认 0.1）和种子。首次计算可能需要编译；该图为探索结果，不作为解码指标。
 TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴稳定性，以及在相同速度合格 trial 上加入实测 vx/vy/平均速率前后的对照（至少 80 个 trial）。时间项为实际经过秒数；在线 cursor 为闭环输出，控制结果不能解释为独立运动学验证。所有方向 centroid 投影均包含 1 SD 协方差椭圆。
 
-## Decoder（`data_analysis_gui/decoders/`，每个 decoder 一个脚本）
+## Decoder（`bci_data_analysis_gui/decoders/`，每个 decoder 一个脚本）
 
 | 脚本 | Decoder | 来源 |
 | --- | --- | --- |
@@ -244,7 +244,7 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 - 快照逐文件原样复制，文件顶部注明仓库、完整 commit SHA、原路径和原 git blob SHA；唯一改动是把
   `from bci_decoder_api` 改为包内相对导入，使两个 SDK 版本可以共存（见各目录 `VENDOR.json`）。
   `tests/test_decoders.py` 去掉文件头、还原 import 行后核对 blob SHA；有本地 SDK 仓库时再与 `git show` 逐字比较。
-  重新生成：`uv run --locked python -m data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk`。
+  重新生成：`uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk`。
 - S10、S11、S12、X05 和 X06 的速度模型比较固定使用 Ridge 与 Vel-KF。X05 在记录总览后展示 Velocity / Position、Velocity X / Velocity Y 两页，误差线为按 block 重采样的 95% 区间。
   ECoG-linear 原为 ECoG 频带功率设计，SDK Trainer 不接受 spike 特征，结果不代表 ECoG 表现。
 
@@ -254,7 +254,7 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 bci_data_analysis_gui/
 ├── app.py                         # GUI 入口
 ├── pyproject.toml / uv.lock / .gitattributes
-├── data_analysis_gui/
+├── bci_data_analysis_gui/
 │   ├── config.py                  # 路径、常量、偏好
 │   ├── core/                      # XDF 读取、目录扫描、trial 重建、筛选规范、特征、统计、布局、跨天对齐
 │   ├── decoders/                  # 每个 decoder 一个脚本 + vendor/ SDK 快照
@@ -286,11 +286,11 @@ S15 的「回放片段」可切换全程、BPS最高60s、该窗口前后各60s�
 ## 命令行与测试
 
 ```bash
-uv run --locked python -m data_analysis_gui.cli --list
-uv run --locked python -m data_analysis_gui.cli --section s01 --match 20261026            # 写入结果存储目录，已存在则直接读取
-uv run --locked python -m data_analysis_gui.cli --section x04 --match 20261029 --match 20261030 --recompute
-uv run --locked python -m data_analysis_gui.cli --section s10 --param s10:decoders=ridge,velocity_kf,refit_kf_filter --match 20261029
-uv run --locked python -m data_analysis_gui.cli --section s08 --match 20261102     # 读取 20261102/configs.ini
+uv run --locked python -m bci_data_analysis_gui.cli --list
+uv run --locked python -m bci_data_analysis_gui.cli --section s01 --match 20261026            # 写入结果存储目录，已存在则直接读取
+uv run --locked python -m bci_data_analysis_gui.cli --section x04 --match 20261029 --match 20261030 --recompute
+uv run --locked python -m bci_data_analysis_gui.cli --section s10 --param s10:decoders=ridge,velocity_kf,refit_kf_filter --match 20261029
+uv run --locked python -m bci_data_analysis_gui.cli --section s08 --match 20261102     # 读取 20261102/configs.ini
 uv run --locked pytest -q            # 核心、筛选规范、decoder（含 vendor 完整性）、全部 section 合成数据端到端
 uv run --locked python tests/ui_smoke.py .local/ui   # 需桌面：单日 / 筛选弹窗 / 跨天，经子进程计算并从存储读取
 ```

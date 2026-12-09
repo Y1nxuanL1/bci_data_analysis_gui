@@ -6,7 +6,7 @@ import subprocess
 import sys
 import time
 
-from data_analysis_gui.gui.task_queue import TaskQueue
+from bci_data_analysis_gui.gui.task_queue import TaskQueue
 
 
 def request(*sections, **params):

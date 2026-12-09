@@ -106,7 +106,7 @@ class TaskQueue:
             with open(handle,'w',encoding='utf-8') as stream:
                 json.dump(task.request,stream,ensure_ascii=False)
             flags = subprocess.CREATE_NO_WINDOW if sys.platform=='win32' else 0
-            process = self.popen([sys.executable,'-u','-X','utf8','-m','data_analysis_gui.worker',path],
+            process = self.popen([sys.executable,'-u','-X','utf8','-m','bci_data_analysis_gui.worker',path],
                                  cwd=str(C.TOOL_ROOT),stdout=subprocess.PIPE,stderr=subprocess.STDOUT,
                                  text=True,encoding='utf-8',errors='replace',creationflags=flags)
             self.process = process

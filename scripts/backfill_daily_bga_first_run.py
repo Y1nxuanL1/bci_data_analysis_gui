@@ -4,7 +4,7 @@ import json,sys,shutil,hashlib
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import matplotlib
 matplotlib.use('Agg')
-from data_analysis_gui.report_bga import render_daily_bga
+from bci_data_analysis_gui.report_bga import render_daily_bga
 
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-11_2026-11-20_52runs_v1')
 AUDIT=ROOT.parent.parent/'import_20261120'/'bga_first_run_backfill'

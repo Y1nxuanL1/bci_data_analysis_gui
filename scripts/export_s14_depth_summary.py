@@ -12,8 +12,8 @@ from matplotlib.backends.backend_agg import FigureCanvasAgg
 from matplotlib.backends.backend_pdf import PdfPages
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C, storage
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
+from bci_data_analysis_gui import config as C, storage
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
 
 ROOT = Path('E:/AitBCI/data_analysis_gui_output/keaiduo/single/S14/summary_45runs')
 DEPTH = C.DEFAULT_DEPTH_CSV

@@ -8,10 +8,10 @@ import re
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.control_comparison import flatten
-from data_analysis_gui.core.catalog import RUN_PREFIX, format_run_name, scan
-from data_analysis_gui.core.run_config import config_tags, configured_run_name, naming_config
-from data_analysis_gui.core.xdf_io import read_headers, spike_stream_aliases
+from bci_data_analysis_gui.control_comparison import flatten
+from bci_data_analysis_gui.core.catalog import RUN_PREFIX, format_run_name, scan
+from bci_data_analysis_gui.core.run_config import config_tags, configured_run_name, naming_config
+from bci_data_analysis_gui.core.xdf_io import read_headers, spike_stream_aliases
 
 
 def write_csv(path, rows, columns):

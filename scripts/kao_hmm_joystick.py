@@ -11,7 +11,7 @@ import re
 import numpy as np
 
 from kao_hmm_cv import Session, geometry, scan, write_csv
-from data_analysis_gui.core.catalog import run_folder
+from bci_data_analysis_gui.core.catalog import run_folder
 
 
 def metadata(root, recording):

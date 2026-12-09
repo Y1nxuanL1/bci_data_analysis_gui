@@ -15,9 +15,9 @@ import numpy as np
 import matplotlib.pyplot as plt
 from scipy.linalg import cho_factor,cho_solve
 from threadpoolctl import threadpool_limits
-from data_analysis_gui.session_cache import _unpack
-from data_analysis_gui.core.analysis import block_folds,r2_score
-from data_analysis_gui.decoders import velocity_kf as KF
+from bci_data_analysis_gui.session_cache import _unpack
+from bci_data_analysis_gui.core.analysis import block_folds,r2_score
+from bci_data_analysis_gui.decoders import velocity_kf as KF
 
 ROOT=Path('E:/AitBCI/data_analysis_gui_output')
 OUT=ROOT/'channel_budget_1110_velkf_matched'

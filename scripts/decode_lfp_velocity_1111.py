@@ -21,10 +21,10 @@ import matplotlib.pyplot as plt
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from data_analysis_gui.core.xdf_io import load_streams
-from data_analysis_gui.core.features import _interp
-from data_analysis_gui.core.analysis import block_folds
-from data_analysis_gui.decoders import velocity_kf as KF
+from bci_data_analysis_gui.core.xdf_io import load_streams
+from bci_data_analysis_gui.core.features import _interp
+from bci_data_analysis_gui.core.analysis import block_folds
+from bci_data_analysis_gui.decoders import velocity_kf as KF
 
 BASE=ROOT/'output/lfp_20261111_run009'
 OUT=BASE/'velocity_r2'

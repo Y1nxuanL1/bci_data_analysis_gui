@@ -1,11 +1,11 @@
 """Source panels, settings and unavailable results in the single-day overview."""
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui.runner import build_context, run_section
-from data_analysis_gui.sections import versions
-from data_analysis_gui.sections.s12_summary_v1.modules import TITLES
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.runner import build_context, run_section
+from bci_data_analysis_gui.sections import versions
+from bci_data_analysis_gui.sections.s12_summary_v1.modules import TITLES
 
 
 def test_overview_has_five_modules_and_source_tuning_results(tmp_path):

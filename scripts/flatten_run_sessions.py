@@ -12,11 +12,11 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from data_analysis_gui.core.catalog import scan
-from data_analysis_gui.core.channels import read_channel_config
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.xdf_split import digest
-from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import manifest
+from bci_data_analysis_gui.core.catalog import scan
+from bci_data_analysis_gui.core.channels import read_channel_config
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.xdf_split import digest
+from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import manifest
 
 ROOT = Path('E:/AitBCI/data/keaiduo').resolve()
 DAYS = ('20261106', '20261109', '20261110', '20261111')

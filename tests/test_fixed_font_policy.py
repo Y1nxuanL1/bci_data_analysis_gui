@@ -1,6 +1,6 @@
 from io import BytesIO
 from matplotlib.figure import Figure
-from data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.core.style import finish_figure
 
 
 def test_fixed_roles_are_idempotent_and_ignore_legacy_percent():
@@ -24,7 +24,7 @@ def test_direct_exports_also_enforce_fixed_fonts_and_colorbar_labels():
 
 
 def test_schematics_keep_legacy_fonts_idempotently():
-    from data_analysis_gui.sections.session_overview import session_overview
+    from bci_data_analysis_gui.sections.session_overview import session_overview
     f,_=session_overview([])
     finish_figure(f);legend=f.axes[0].get_legend()
     assert legend.get_texts()[0].get_fontsize()==34.8
@@ -32,8 +32,8 @@ def test_schematics_keep_legacy_fonts_idempotently():
     assert legend.get_texts()[0].get_fontsize()==34.8
 
 def test_run_labels_stay_on_one_line():
-    from data_analysis_gui.core.crossday import recording_ticks
-    from data_analysis_gui.sections.base import new_figure
+    from bci_data_analysis_gui.core.crossday import recording_ticks
+    from bci_data_analysis_gui.sections.base import new_figure
 
     f = new_figure(6, 5)
     ax = f.subplots()

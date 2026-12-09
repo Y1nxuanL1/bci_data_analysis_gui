@@ -4,8 +4,8 @@ from tkinter import ttk
 
 import pytest
 
-from data_analysis_gui import storage
-from data_analysis_gui.gui.widgets import ResultView
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.gui.widgets import ResultView
 
 
 @pytest.fixture(scope='module')
@@ -24,7 +24,7 @@ def walk(widget):
 
 
 def test_file_button_rejects_release_without_own_press(root):
-    from data_analysis_gui.gui.widgets import FileButton
+    from bci_data_analysis_gui.gui.widgets import FileButton
     opened = []
     window = tk.Toplevel(root)
     ordinary = ttk.Button(window, command=lambda: opened.append('ordinary'))
@@ -52,8 +52,8 @@ def test_file_button_rejects_release_without_own_press(root):
 
 def test_result_refresh_preserves_page_and_reloads_changed_metadata(root, tmp_path, monkeypatch):
     from copy import deepcopy
-    from data_analysis_gui.gui import widgets
-    from data_analysis_gui.gui.canvas import ZoomCanvas
+    from bci_data_analysis_gui.gui import widgets
+    from bci_data_analysis_gui.gui.canvas import ZoomCanvas
     loaded, opened = [], []
     monkeypatch.setattr(ZoomCanvas, 'load', lambda self, path: loaded.append(path.name))
     monkeypatch.setattr(widgets, 'open_path', lambda path: opened.append(path.name))
@@ -77,8 +77,8 @@ def test_result_refresh_preserves_page_and_reloads_changed_metadata(root, tmp_pa
 
 
 def test_atlas_pages_share_one_tab_and_open_combined_pdf(root, tmp_path, monkeypatch):
-    from data_analysis_gui.gui import widgets
-    from data_analysis_gui.gui.canvas import ZoomCanvas
+    from bci_data_analysis_gui.gui import widgets
+    from bci_data_analysis_gui.gui.canvas import ZoomCanvas
     loaded, opened = [], []
     monkeypatch.setattr(ZoomCanvas, 'load', lambda self, path: loaded.append(path.name))
     monkeypatch.setattr(widgets, 'open_path', lambda path: opened.append(path.name))
@@ -104,8 +104,8 @@ def test_atlas_pages_share_one_tab_and_open_combined_pdf(root, tmp_path, monkeyp
 def test_single_view_multi_selection_compute_and_preview(root, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
-    from data_analysis_gui.gui.app import SLOW_SINGLE_SECTIONS, SingleView
-    from data_analysis_gui.sections import sections
+    from bci_data_analysis_gui.gui.app import SLOW_SINGLE_SECTIONS, SingleView
+    from bci_data_analysis_gui.sections import sections
     jobs=[];lookups=[]
     app=SimpleNamespace(prefs={},status=tk.StringVar(master=root),
                         run_jobs=lambda batch,callback:jobs.extend(batch) or True)
@@ -145,8 +145,8 @@ def test_single_view_multi_selection_compute_and_preview(root, monkeypatch):
 def test_mouse_section_switch_and_status_refresh_never_open_files(root, tmp_path, monkeypatch):
     from pathlib import Path
     from types import SimpleNamespace
-    from data_analysis_gui.gui import app as gui, widgets
-    from data_analysis_gui.gui.canvas import ZoomCanvas
+    from bci_data_analysis_gui.gui import app as gui, widgets
+    from bci_data_analysis_gui.gui.canvas import ZoomCanvas
     opened = []
     monkeypatch.setattr(widgets, 'open_path', lambda path: opened.append(path))
     monkeypatch.setattr(ZoomCanvas, 'load', lambda self, path: None)

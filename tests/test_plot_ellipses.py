@@ -2,8 +2,8 @@
 import numpy as np
 from matplotlib.figure import Figure
 
-from data_analysis_gui.core.style import direction_ellipses
-from data_analysis_gui.storage import extract_plot_data
+from bci_data_analysis_gui.core.style import direction_ellipses
+from bci_data_analysis_gui.storage import extract_plot_data
 
 
 def test_rotated_one_sd_ellipse_and_export():

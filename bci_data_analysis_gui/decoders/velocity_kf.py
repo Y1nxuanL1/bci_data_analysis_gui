@@ -22,7 +22,7 @@ from scipy import linalg
 
 NAME = 'velocity_kf'
 LABEL = 'Velocity KF'
-SOURCE = dict(kind='local', path='data_analysis_gui/decoders/velocity_kf.py')
+SOURCE = dict(kind='local', path='bci_data_analysis_gui/decoders/velocity_kf.py')
 BIN_SECONDS = None
 DEFAULTS = {'lam_kf': 1e-4, 'q_shrinkage': 0.5}
 METHOD = ('Velocity-state Kalman filter (local numpy): least-squares A, C, b with ridge λ on training-z-scored '

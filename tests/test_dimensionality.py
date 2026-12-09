@@ -1,8 +1,8 @@
 """Scientific controls and presentation contract for the three S04 subsections."""
 import numpy as np
 
-from data_analysis_gui.core import analysis as A
-from data_analysis_gui.sections.s04_dimensionality_v1 import diagnostics as DG
+from bci_data_analysis_gui.core import analysis as A
+from bci_data_analysis_gui.sections.s04_dimensionality_v1 import diagnostics as DG
 
 
 def test_gain_control_removes_intercept_and_total_rate():

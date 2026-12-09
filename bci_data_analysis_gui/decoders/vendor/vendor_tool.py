@@ -14,7 +14,7 @@ SHA. `VENDOR.json` records the same plus the pip spec.
 
 Re-create (reads the local checkout with `git show`; never touches its worktree):
 
-    uv run --locked python -m data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk
+    uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk
 """
 from __future__ import annotations
 

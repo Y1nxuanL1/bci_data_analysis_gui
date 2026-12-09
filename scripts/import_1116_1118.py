@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,csv,hashlib,re,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.core.catalog import format_run_name
+from bci_data_analysis_gui.core.catalog import format_run_name
 ROOT=Path('E:/AitBCI/data/keaiduo').resolve();AUDIT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/import_20261116_1118');AUDIT.mkdir(exist_ok=True)
 def sha(p):
  h=hashlib.sha256()

@@ -4,8 +4,8 @@ import json
 
 import pytest
 
-from data_analysis_gui.core.catalog import day_config_path, day_folder
-from data_analysis_gui.core.channels import INI_KEYS, read_channel_config
+from bci_data_analysis_gui.core.catalog import day_config_path, day_folder
+from bci_data_analysis_gui.core.channels import INI_KEYS, read_channel_config
 
 
 def log_record(good=(0, 4), uncertain=(2,), time='12:16:09.293', **overrides):
@@ -98,10 +98,10 @@ def test_discovery_ignores_other_days_and_ambiguous_years(tmp_path):
 
 
 def test_log_content_participates_in_section_cache_signature(tmp_path, monkeypatch):
-    from data_analysis_gui import storage
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.core.synthetic import make_session
-    from data_analysis_gui.sections import versions
+    from bci_data_analysis_gui import storage
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.core.synthetic import make_session
+    from bci_data_analysis_gui.sections import versions
 
     day = tmp_path / '1109'
     day.mkdir()
@@ -121,10 +121,10 @@ def test_log_content_participates_in_section_cache_signature(tmp_path, monkeypat
 
 
 def test_s08_uses_log_and_records_provenance(tmp_path):
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.core.synthetic import make_session
-    from data_analysis_gui.runner import build_context, run_section
-    from data_analysis_gui.sections import versions
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.core.synthetic import make_session
+    from bci_data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.sections import versions
 
     log = tmp_path / 'Neuralinsight.log'
     log.write_text(log_record())

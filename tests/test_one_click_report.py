@@ -5,13 +5,13 @@ import queue
 
 import pytest
 
-from data_analysis_gui import storage, worker
-from data_analysis_gui import config as C
-from data_analysis_gui.core.catalog import Recording
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.gui.task_queue import TaskQueue
-from data_analysis_gui.reporting import CATEGORIES, SPATIAL_CATEGORIES, filter_report_recordings, report_plan
-from data_analysis_gui.sections.base import SectionResult, new_figure
+from bci_data_analysis_gui import storage, worker
+from bci_data_analysis_gui import config as C
+from bci_data_analysis_gui.core.catalog import Recording
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.gui.task_queue import TaskQueue
+from bci_data_analysis_gui.reporting import CATEGORIES, SPATIAL_CATEGORIES, filter_report_recordings, report_plan
+from bci_data_analysis_gui.sections.base import SectionResult, new_figure
 
 
 @pytest.fixture
@@ -38,8 +38,8 @@ def report_request(tmp_path, monkeypatch):
 
 
 def test_neural_report_selection_keeps_exactly_fifty_trials(tmp_path, monkeypatch):
-    from data_analysis_gui.core import behavior
-    from data_analysis_gui.core.session import Session
+    from bci_data_analysis_gui.core import behavior
+    from bci_data_analysis_gui.core.session import Session
 
     recordings = []
     for run in ('049', '050', '051'):
@@ -60,7 +60,7 @@ def test_neural_report_selection_keeps_exactly_fifty_trials(tmp_path, monkeypatc
 
 
 def test_csv_only_report_selection_and_queue(tmp_path):
-    from data_analysis_gui.reporting import report_behavior_candidates, select_report_runs
+    from bci_data_analysis_gui.reporting import report_behavior_candidates, select_report_runs
 
     day = tmp_path / '20261205'
     for number, count in [(1, 49), (2, 50)]:
@@ -81,7 +81,7 @@ def test_csv_only_report_selection_and_queue(tmp_path):
 
 
 def test_compact_report_preserves_axes_and_typography():
-    from data_analysis_gui.core.style import compact_report_layout, finish_figure
+    from bci_data_analysis_gui.core.style import compact_report_layout, finish_figure
 
     fig = new_figure(10, 7)
     upper, lower = fig.subplots(2, 1)
@@ -99,9 +99,9 @@ def test_report_run_table_aligns_with_data_and_map_columns():
     import numpy as np
     from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-    from data_analysis_gui.core.crossday import recording_ticks
-    from data_analysis_gui.core.run_axis import report_run_axes
-    from data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
+    from bci_data_analysis_gui.core.crossday import recording_ticks
+    from bci_data_analysis_gui.core.run_axis import report_run_axes
+    from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
 
     positions = range(4)
     labels = [f'11-{23 + i // 2} · offline · Grid · run-{i + 1:03d}-Grid-offline' for i in positions]
@@ -164,7 +164,7 @@ def seed_cache(request):
         result = SectionResult()
         result.add_figure(title, fig, method='test input')
         if sid == 'x01':
-            from data_analysis_gui.sections.x01_channel_stability_v1.chip_layout import append_chip_layout
+            from bci_data_analysis_gui.sections.x01_channel_stability_v1.chip_layout import append_chip_layout
             append_chip_layout(result)
         if sid == 'x08' and task == 'CO8':
             peak = new_figure(2, 1)

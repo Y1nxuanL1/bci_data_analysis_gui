@@ -6,11 +6,11 @@ from pathlib import Path
 import numpy as np
 import pytest
 
-from data_analysis_gui import decoders as D
-from data_analysis_gui.core import analysis as A
-from data_analysis_gui.core.filters import TrialFilter, apply_filter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui.decoders.vendor import vendor_tool as V
+from bci_data_analysis_gui import decoders as D
+from bci_data_analysis_gui.core import analysis as A
+from bci_data_analysis_gui.core.filters import TrialFilter, apply_filter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.decoders.vendor import vendor_tool as V
 
 SDK_REPO = Path('E:/AitBCI/bci-decoder-sdk')
 
@@ -66,7 +66,7 @@ def test_cv_velocity_unchanged_api(grids):
 
 
 def test_align_features_matches_crossday_transform():
-    from data_analysis_gui.core import crossday as X
+    from bci_data_analysis_gui.core import crossday as X
     rng = np.random.default_rng(0)
     xi, xj = rng.gamma(2, 3, (200, 6)), rng.gamma(3, 2, (150, 6))
     scaler = X.fit_scaler(xi)
@@ -147,8 +147,8 @@ def test_vendored_file_matches_git(sha, meta, rec):
 def test_sections_with_all_decoders(section_id, tmp_path):
     import matplotlib
     matplotlib.use('Agg')
-    from data_analysis_gui.runner import build_context, run_section
-    from data_analysis_gui.sections import sections
+    from bci_data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.sections import sections
     section = next(s for mode in ('single', 'cross') for s in sections(mode) if s.id == section_id)
     sessions = [make_session(seed=i, n_blocks=6, date=f'2026-01-0{i + 1}', online=(i == 0)) for i in range(2)]
     use = sessions if section.mode == 'cross' else sessions[:1]
@@ -178,8 +178,8 @@ def test_build_data_follows_trial_filter():
 def test_comparison_figure_with_one_decoder(section_id):
     import matplotlib
     matplotlib.use('Agg')
-    from data_analysis_gui.runner import build_context, run_section
-    from data_analysis_gui.sections import sections
+    from bci_data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.sections import sections
     section = next(s for mode in ('single', 'cross') for s in sections(mode) if s.id == section_id)
     sessions = [make_session(seed=i, n_blocks=6, date=f'2026-01-0{i + 1}') for i in range(2)]
     use = sessions if section.mode == 'cross' else sessions[:1]

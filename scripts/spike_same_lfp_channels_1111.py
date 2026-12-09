@@ -20,10 +20,10 @@ ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
 import lfp_one_vs_rest_1111 as OVR
 import decode_lfp_velocity_1111 as V
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.xdf_io import read_headers
-from data_analysis_gui.core.features import _interp
-from data_analysis_gui.core.analysis import block_folds
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.xdf_io import read_headers
+from bci_data_analysis_gui.core.features import _interp
+from bci_data_analysis_gui.core.analysis import block_folds
 
 SOURCE=Path('E:/AitBCI/data/keaiduo/20261111/run-001-CO8-offline')
 OUT=ROOT/'output/spike_20261111_run001_same_six_channels'

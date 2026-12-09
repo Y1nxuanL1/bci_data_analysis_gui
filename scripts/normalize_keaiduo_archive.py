@@ -19,12 +19,12 @@ import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
-from data_analysis_gui.core.catalog import describe, scan
-from data_analysis_gui.core.channels import read_channel_config
-from data_analysis_gui.core.session import Session, recording_window_policy
-from data_analysis_gui.core.xdf_io import read_headers
-from data_analysis_gui.core.xdf_split import digest
-from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import manifest
+from bci_data_analysis_gui.core.catalog import describe, scan
+from bci_data_analysis_gui.core.channels import read_channel_config
+from bci_data_analysis_gui.core.session import Session, recording_window_policy
+from bci_data_analysis_gui.core.xdf_io import read_headers
+from bci_data_analysis_gui.core.xdf_split import digest
+from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import manifest
 
 
 DATA = Path('E:/AitBCI/data')

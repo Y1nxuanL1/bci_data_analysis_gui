@@ -20,7 +20,7 @@ from matplotlib.backends.backend_pdf import PdfPages
 
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.insert(0,str(ROOT))
-from data_analysis_gui.core.analysis import bh_fdr
+from bci_data_analysis_gui.core.analysis import bh_fdr
 
 BASE=ROOT/'output/lfp_20261111_run009'
 OUT=BASE/'direction_spectrogram'

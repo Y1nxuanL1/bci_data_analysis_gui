@@ -9,14 +9,14 @@ import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import storage
-from data_analysis_gui.core import behavior
-from data_analysis_gui.core.catalog import describe, run_folder
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core.filters import TrialFilter, apply_filter
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.reporting import REPORT_ROOT
-from data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability, tuning_counts
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.core.catalog import describe, run_folder
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.filters import TrialFilter, apply_filter
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.reporting import REPORT_ROOT
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability, tuning_counts
 
 
 def main():

@@ -1,7 +1,7 @@
 from datetime import datetime,timedelta
 import pytest
-from data_analysis_gui.bps_window_comparison import wall_windows
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.bps_window_comparison import wall_windows
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
 
 def data(starts,durations,feedback=0):
     origin=datetime(2026,11,24,10)

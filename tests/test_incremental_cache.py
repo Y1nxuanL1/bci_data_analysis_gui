@@ -5,10 +5,10 @@ from dataclasses import replace
 
 import pytest
 
-from data_analysis_gui import storage, worker
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui.sections import versions
+from bci_data_analysis_gui import storage, worker
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.sections import versions
 
 
 @pytest.fixture
@@ -67,7 +67,7 @@ def test_shared_frame_loss_edit_invalidates_only_its_consumers(cache_project):
 
 
 def test_worker_uses_dated_config_and_honors_explicit_override(tmp_path, monkeypatch):
-    from data_analysis_gui.core.catalog import day_config_path
+    from bci_data_analysis_gui.core.catalog import day_config_path
 
     day = tmp_path / '20261103'
     day.mkdir()
@@ -128,9 +128,9 @@ def test_failed_section_does_not_prevent_next_cache_read(cache_project, monkeypa
 
 
 def test_transmission_reuses_single_session_after_changing_selection(tmp_path, monkeypatch):
-    from data_analysis_gui.runner import build_context, run_section
-    from data_analysis_gui.session_cache import SessionCache
-    from data_analysis_gui.sections.x02_transmission_stability_v1 import section as transmission
+    from bci_data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.session_cache import SessionCache
+    from bci_data_analysis_gui.sections.x02_transmission_stability_v1 import section as transmission
 
     def execute(section_id, indices, threshold=.15, refresh=False):
         section = versions(section_id)[-1]

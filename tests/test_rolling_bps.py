@@ -2,8 +2,8 @@ import math
 
 import pytest
 
-from data_analysis_gui.core import behavior
-from data_analysis_gui.sections.s13_online_behavior_v1 import co8_bps, rolling_bps
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import co8_bps, rolling_bps
 
 
 def trials(durations):
@@ -102,11 +102,11 @@ def test_same_day_runs_stay_separate_and_fragments_do_not_share_windows():
 
 def test_co8_run_behavior_uses_complete_csv_without_double_counting(tmp_path, monkeypatch):
     from types import SimpleNamespace
-    from data_analysis_gui.core.catalog import Recording
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.sections.base import AnalysisContext
-    from data_analysis_gui.sections.x08_online_behavior_v1.section import SECTION
-    from data_analysis_gui.sections.s13_online_behavior_v1 import run_behavior
+    from bci_data_analysis_gui.core.catalog import Recording
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.sections.base import AnalysisContext
+    from bci_data_analysis_gui.sections.x08_online_behavior_v1.section import SECTION
+    from bci_data_analysis_gui.sections.s13_online_behavior_v1 import run_behavior
 
     folder = tmp_path / '20261111' / 'run-002-CO8-online' / 'xdf'
     records = [Recording(folder / f'{part}.xdf', f'{part}.xdf', '2026-11-11',
@@ -156,7 +156,7 @@ def test_xdf_miss_stops_before_feedback_and_never_uses_trial_end():
 def test_reconstruction_records_first_miss_before_delayed_trial_end():
     from types import SimpleNamespace
     import numpy as np
-    from data_analysis_gui.core.session import reconstruct_trials
+    from bci_data_analysis_gui.core.session import reconstruct_trials
 
     session = SimpleNamespace(event_times=[1., 11., 12., 15.],
                               events=[['T_TRIAL_START'], ['MISS'], ['MISS'], ['T_TRIAL_END']],

@@ -3,8 +3,8 @@ from types import SimpleNamespace
 
 import numpy as np
 
-from data_analysis_gui.sections.base import SectionResult
-from data_analysis_gui.sections.s07_baseline_change_v1 import paired
+from bci_data_analysis_gui.sections.base import SectionResult
+from bci_data_analysis_gui.sections.s07_baseline_change_v1 import paired
 
 
 def test_paired_curves_highlight_within_direction_time_not_preference(monkeypatch):

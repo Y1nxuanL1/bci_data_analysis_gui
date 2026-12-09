@@ -25,9 +25,9 @@ def pump(app, seconds):
 
 
 def phase(name, prefs, output):
-    from data_analysis_gui import config as C
+    from bci_data_analysis_gui import config as C
     C.PREFERENCES_PATH = Path(prefs)
-    from data_analysis_gui.gui.app import App
+    from bci_data_analysis_gui.gui.app import App
     app = App()
     if name == '1':
         app.output_root.set(output)

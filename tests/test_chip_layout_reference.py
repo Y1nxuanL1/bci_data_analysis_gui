@@ -1,10 +1,10 @@
 import hashlib
 from PIL import Image
-from data_analysis_gui import config as C,storage
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.sections.base import SectionResult
-from data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
-from data_analysis_gui.sections.x01_channel_stability_v1.chip_layout import append_chip_layout,TITLE
+from bci_data_analysis_gui import config as C,storage
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.sections.base import SectionResult
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import SECTION
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.chip_layout import append_chip_layout,TITLE
 
 
 def test_reference_export_preserves_original_and_asset_changes_invalidate_cache(tmp_path,monkeypatch):

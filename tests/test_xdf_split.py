@@ -5,7 +5,7 @@ import struct
 import numpy as np
 import pytest
 
-from data_analysis_gui.core.xdf_split import _load, _varint, _write, split_recording
+from bci_data_analysis_gui.core.xdf_split import _load, _varint, _write, split_recording
 
 
 def recording(path):
@@ -80,7 +80,7 @@ def test_split_refuses_to_overwrite_outputs(tmp_path):
 
 def test_session_model_lookup_never_borrows_other_sessions(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
+    from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import resolve_run
 
     day = tmp_path / '20261109'
     own = day / 'CO8_run-006' / 'sessions' / 'task-A'

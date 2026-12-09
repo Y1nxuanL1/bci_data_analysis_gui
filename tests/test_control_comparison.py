@@ -1,8 +1,8 @@
 import csv,json
 from datetime import datetime,timedelta
 import pytest
-from data_analysis_gui.control_comparison import discover,collect,source_signature
-from data_analysis_gui.report_run_pool import RunPool
+from bci_data_analysis_gui.control_comparison import discover,collect,source_signature
+from bci_data_analysis_gui.report_run_pool import RunPool
 
 def make_run(root,day,number,bci=False,seconds=10):
     folder=root/day/f'run-{number:03d}-Grid-test';folder.mkdir(parents=True)
@@ -23,7 +23,7 @@ def test_discover_csv_only_days_and_exclude_1116(tmp_path):
     assert discover([a/'xdf/test.xdf',c/'xdf/test.xdf'])==[a,b,c]
 
 def test_filtered_report_keeps_explicit_csv_only_run(tmp_path, monkeypatch):
-    from data_analysis_gui import control_comparison
+    from bci_data_analysis_gui import control_comparison
 
     recorded = make_run(tmp_path, '20261123', 1).rename(tmp_path / '20261123/run-001-Grid-offline')
     csv_only = make_run(tmp_path, '20261123', 2, bci=True).rename(tmp_path / '20261123/run-002-Grid-online')
@@ -54,9 +54,9 @@ def test_control_join_short_run_and_source_invalidation(tmp_path):
     assert samples['ttt'] == [5] * 7
 
 def test_binary_workbook_attachment_survives_export(tmp_path):
-    from data_analysis_gui import storage
-    from data_analysis_gui.sections.base import SectionResult
-    from data_analysis_gui.sections.x10_control_comparison_v1.section import SECTION
+    from bci_data_analysis_gui import storage
+    from bci_data_analysis_gui.sections.base import SectionResult
+    from bci_data_analysis_gui.sections.x10_control_comparison_v1.section import SECTION
     result=SectionResult(attachments={'stats.xlsx':b'PK\x03\x04\x00binary\xff','note.txt':'中文'})
     out=tmp_path/'result'
     saved=storage.save_result(result,out,'test',dict(recordings=[],criteria={},params={},code='test'),SECTION,[])
@@ -66,8 +66,8 @@ def test_binary_workbook_attachment_survives_export(tmp_path):
 
 def test_long_run_name_leaves_room_for_chinese_footer():
     from matplotlib.backends.backend_agg import FigureCanvasAgg
-    from data_analysis_gui.control_comparison import figure
-    from data_analysis_gui.core.style import finish_figure
+    from bci_data_analysis_gui.control_comparison import figure
+    from bci_data_analysis_gui.core.style import finish_figure
 
     name = 'run-005-Grid-online-7x7-sp042-bc125-dw001-nextT-nearby3-ass150'
     row = dict(date='2026-11-26', run='005', run_name=name, plot_id='63', control='BCI')
@@ -83,8 +83,8 @@ def test_long_run_name_leaves_room_for_chinese_footer():
 
 def test_report_labels_all_median_and_peak_points_for_dense_axes():
     from matplotlib.text import Annotation
-    from data_analysis_gui.control_comparison import figure
-    from data_analysis_gui.core.run_axis import report_run_axes
+    from bci_data_analysis_gui.control_comparison import figure
+    from bci_data_analysis_gui.core.run_axis import report_run_axes
 
     row = dict(date='2026-12-01', run='004', run_folder='', plot_id='48', control='BCI', mode='grid',
                bps_median=5.43, bps_q1=5.05, bps_q3=6.18, bps_peak=6.74,
@@ -101,8 +101,8 @@ def test_report_labels_all_median_and_peak_points_for_dense_axes():
 
 
 def test_report_lag_is_last_table_row_and_preserves_zero():
-    from data_analysis_gui.core.run_axis import report_run_axes, run_columns
-    from data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
+    from bci_data_analysis_gui.core.run_axis import report_run_axes, run_columns
+    from bci_data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
 
     rows = [dict(date='2026-12-02', run=str(i), run_key=str(i), online=True, task='Grid',
                  bps_median=3, bps_q1=2, bps_q3=4, bps_peak=5) for i in (1, 2)]
@@ -119,9 +119,9 @@ def test_report_lag_is_last_table_row_and_preserves_zero():
 
 
 def test_report_assist_speed_cells_only_apply_to_bci(tmp_path):
-    from data_analysis_gui.control_comparison import figure
-    from data_analysis_gui.core.run_axis import report_run_axes
-    from data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
+    from bci_data_analysis_gui.control_comparison import figure
+    from bci_data_analysis_gui.core.run_axis import report_run_axes
+    from bci_data_analysis_gui.sections.s13_online_behavior_v1.rolling_bps import grid_run_figure
 
     rows = []
     for number, (bci, assist_enabled, speed) in enumerate(
@@ -150,7 +150,7 @@ def test_report_assist_speed_cells_only_apply_to_bci(tmp_path):
 
 
 def test_daily_statistics_group_by_day_paradigm_and_control():
-    from data_analysis_gui.control_comparison import daily_figure, daily_rows
+    from bci_data_analysis_gui.control_comparison import daily_figure, daily_rows
 
     row = dict(date='2026-12-02', mode='grid', control='BCI', status='ok', config_key='a')
     samples = {
@@ -176,8 +176,8 @@ def test_daily_statistics_group_by_day_paradigm_and_control():
 
 
 def test_report_variants_cover_each_behavior_category(tmp_path, monkeypatch):
-    from data_analysis_gui import control_comparison as cc
-    from data_analysis_gui.core.run_axis import report_run_axes
+    from bci_data_analysis_gui import control_comparison as cc
+    from bci_data_analysis_gui.core.run_axis import report_run_axes
 
     rows = []
     samples = {}

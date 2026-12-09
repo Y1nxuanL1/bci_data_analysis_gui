@@ -20,7 +20,7 @@ import matplotlib.pyplot as plt
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from data_analysis_gui.core.xdf_io import load_streams
+from bci_data_analysis_gui.core.xdf_io import load_streams
 
 SOURCE = Path(r'E:\AitBCI\data\keaiduo\20261111\run-009-CO8-offline-LFP')
 OUT = ROOT / 'output' / 'lfp_20261111_run009'
@@ -105,8 +105,8 @@ def analyze(streams, packets, proto, audit):
                         channel_ids=ids,effective_sample_rate_hz=rate,packet_receive_times_lsl=streams['lfp_packets']['time_stamps'],
                         device_ticks=np.array([p['device_timestamp_100us'] for p in packets]))
     # Reuse event-defined trial reconstruction, without the spike-only loader.
-    from data_analysis_gui.core.session import Session, reconstruct_trials
-    from data_analysis_gui.core.catalog import describe
+    from bci_data_analysis_gui.core.session import Session, reconstruct_trials
+    from bci_data_analysis_gui.core.catalog import describe
     path=next((SOURCE/'xdf').glob('*.xdf'))
     cursor=streams['cursortasks_cursor_state']; events=streams['cursortasks_events']
     session=Session(recording=describe(path,path.parent),counts=np.empty((0,0)),neural_times=times,metadata=np.empty((0,0)),metadata_labels=[],

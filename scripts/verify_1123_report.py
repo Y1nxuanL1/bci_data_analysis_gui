@@ -4,7 +4,7 @@ import csv,json,math,sys
 from datetime import datetime
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
 
 AUDIT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/import_20261123')
 def read(p):return json.loads(p.read_text(encoding='utf-8-sig'))

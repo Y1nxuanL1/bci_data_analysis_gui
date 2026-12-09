@@ -12,7 +12,7 @@ Layout under the output root:
         tables/<name>.csv
 
 The signature covers: recording SHA-256s, section id/version, the source code of
-the section folder, data_analysis_gui/core and data_analysis_gui/decoders, trial-filter criteria, section
+the section folder, bci_data_analysis_gui/core and bci_data_analysis_gui/decoders, trial-filter criteria, section
 parameters, layout workbook and configs.ini contents, and the export format
 version. A stored result is used only if result.json matches and every listed file
 still has its recorded digest; otherwise it is recomputed.

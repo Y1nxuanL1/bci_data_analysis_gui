@@ -2,11 +2,11 @@ from pathlib import Path
 import csv,json,os
 from datetime import datetime,timedelta
 import numpy as np
-from data_analysis_gui.report_run_pool import RunPool,file_inputs
+from bci_data_analysis_gui.report_run_pool import RunPool,file_inputs
 
 
 def test_section_layout_preserves_original_and_indexes_plot_data(tmp_path):
-    from data_analysis_gui import storage
+    from bci_data_analysis_gui import storage
     source=tmp_path/'source';(source/'tables').mkdir(parents=True);(source/'figures').mkdir()
     (source/'tables/channels.csv').write_text('channel,value\n0,3\n')
     (source/'figures/tuning.png').write_bytes(b'plot')
@@ -64,8 +64,8 @@ def test_pool_rebuilds_corruption_and_source_edits_change_key(tmp_path):
 
 def test_behavior_pool_reuses_data_in_summary_only_mode(tmp_path,monkeypatch):
     from matplotlib.figure import Figure
-    from data_analysis_gui import report_behavior as module
-    from data_analysis_gui.core import behavior
+    from bci_data_analysis_gui import report_behavior as module
+    from bci_data_analysis_gui.core import behavior
     monkeypatch.setattr(Figure,'savefig',lambda *a,**k:None)
     run=tmp_path/'20261120/run-001-Grid-offline';run.mkdir(parents=True)
     (run/'task_config.json').write_text(json.dumps({'GRID_TASK':{'GRID_ROWS':8,'GRID_COLS':8}}))
@@ -87,7 +87,7 @@ def test_behavior_pool_reuses_data_in_summary_only_mode(tmp_path,monkeypatch):
 
 def test_bga_pool_skips_both_xdf_loading_and_drawing_on_second_report(tmp_path,monkeypatch):
     from matplotlib.figure import Figure
-    from data_analysis_gui import report_bga as module
+    from bci_data_analysis_gui import report_bga as module
     run=tmp_path/'20261120/run-001-Grid-offline';run.mkdir(parents=True)
     xdf=run/'first.xdf';xdf.write_bytes(b'test')
     mapping=tmp_path/'layout.xlsx';mapping.write_bytes(b'layout')
@@ -109,7 +109,7 @@ def test_bga_pool_skips_both_xdf_loading_and_drawing_on_second_report(tmp_path,m
 
 def test_spatial_pool_reuses_run_plots_and_invalidates_only_changed_run(tmp_path,monkeypatch):
     from matplotlib.figure import Figure
-    from data_analysis_gui import report_spatial as module
+    from bci_data_analysis_gui import report_spatial as module
     def write_figure(fig,path,**kwargs):Path(path).write_bytes(b'figure')
     monkeypatch.setattr(Figure,'savefig',write_figure)
     monkeypatch.setattr(module,'sites_figure',lambda *a,**k:Figure())

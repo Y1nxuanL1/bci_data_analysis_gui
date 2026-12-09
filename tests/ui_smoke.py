@@ -12,7 +12,7 @@ import tempfile
 import time
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.gui.app import App  # noqa: E402
+from bci_data_analysis_gui.gui.app import App  # noqa: E402
 
 
 def pump(app, seconds):
@@ -49,7 +49,7 @@ def shot(app, name):
         app.attributes('-topmost', False)
 
 
-from data_analysis_gui import config as C  # noqa: E402
+from bci_data_analysis_gui import config as C  # noqa: E402
 _prefs = Path(tempfile.mkdtemp(prefix='dagui_prefs_')) / 'preferences.json'
 C.PREFERENCES_PATH = _prefs          # isolated: the user's .local/preferences.json is untouched
 app = App()
@@ -72,7 +72,7 @@ wait_worker(app)
 tabs = wait_tabs(app, view.result.notebook, 3)
 print('single:', app.progress_text.get(), '|', app.task_text.get(), '|', tabs)
 assert any('raster' in t for t in tabs), tabs
-from data_analysis_gui.gui.canvas import ZoomCanvas  # noqa: E402
+from bci_data_analysis_gui.gui.canvas import ZoomCanvas  # noqa: E402
 def _walk(widget):
     yield widget
     for child in widget.winfo_children():
@@ -91,7 +91,7 @@ print('single again:', app.task_text.get())
 assert '存储' in app.task_text.get() or '完成' in app.task_text.get()
 
 # ---- trial-filter dialog with preview
-from data_analysis_gui.gui.filter_dialog import FilterDialog  # noqa: E402
+from bci_data_analysis_gui.gui.filter_dialog import FilterDialog  # noqa: E402
 dialog = FilterDialog(app, app.filter, app.set_filter)
 pump(app, 0.5)
 dialog.preview()

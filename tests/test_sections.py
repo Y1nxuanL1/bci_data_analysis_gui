@@ -4,11 +4,11 @@ matplotlib.use('Agg')
 
 import pytest
 
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui import storage
-from data_analysis_gui.runner import build_context, run_section
-from data_analysis_gui.sections import LOAD_ERRORS, registry, sections
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.runner import build_context, run_section
+from bci_data_analysis_gui.sections import LOAD_ERRORS, registry, sections
 
 SINGLE = sections('single')
 CROSS = sections('cross')
@@ -56,7 +56,7 @@ def test_s01_recording_raster_keeps_late_trials_for_each_electrode(synthetic):
 
 def test_s03_counts_with_missing_metadata_use_timestamp_alignment():
     import numpy as np
-    from data_analysis_gui.sections import versions
+    from bci_data_analysis_gui.sections import versions
 
     section = versions('s03')[0]
     session = make_session(n_blocks=2, fpga=True, drop_every=0)
@@ -76,7 +76,7 @@ def test_s03_counts_with_missing_metadata_use_timestamp_alignment():
 def test_s03_merged_diagnostics(fpga):
     import numpy as np
 
-    from data_analysis_gui.sections import versions
+    from bci_data_analysis_gui.sections import versions
 
     available = versions('s03')
     assert [s.version for s in available] == ['v1']
@@ -198,9 +198,9 @@ def test_cross_day(section, synthetic, tmp_path):
 def test_online_behavior_keeps_tasks_separate_and_counts_timeouts(monkeypatch):
     from types import SimpleNamespace
 
-    from data_analysis_gui.core import behavior
-    from data_analysis_gui.core.catalog import Recording
-    from data_analysis_gui.sections.base import AnalysisContext
+    from bci_data_analysis_gui.core import behavior
+    from bci_data_analysis_gui.core.catalog import Recording
+    from bci_data_analysis_gui.sections.base import AnalysisContext
 
     def session(mode, online, run):
         from pathlib import Path
@@ -236,7 +236,7 @@ def test_online_behavior_keeps_tasks_separate_and_counts_timeouts(monkeypatch):
 
 def test_x07_stability_requires_all_date_pairs_and_breaks_at_missing_dates():
     import numpy as np
-    from data_analysis_gui.sections.x07_tuning_stability_v1.section import (
+    from bci_data_analysis_gui.sections.x07_tuning_stability_v1.section import (
         daily_profiles, excluded_dates, one_day_sensitivity, stability,
     )
 
@@ -300,7 +300,7 @@ def _save(result, section, ctx, folder):
 def _check_guide(section, result):
     import re
 
-    from data_analysis_gui.sections.guide import figure_guide, load_guide
+    from bci_data_analysis_gui.sections.guide import figure_guide, load_guide
     guide = load_guide(section)
     assert guide, f'{section.id}: guide.md missing'
     assert '**一句话总结：**' in guide.split('## 图', 1)[0]

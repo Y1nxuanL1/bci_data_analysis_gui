@@ -6,8 +6,8 @@ import shutil
 import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.xdf_split import digest
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.xdf_split import digest
 
 ROOT = Path('E:/AitBCI/data/keaiduo').resolve()
 OLD = ROOT / '20261111' / 'run-001-CO8-offline-manual-lfp-only'

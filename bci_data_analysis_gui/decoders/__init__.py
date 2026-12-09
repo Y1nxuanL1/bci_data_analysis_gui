@@ -78,8 +78,8 @@ def label(name: str) -> str:
 def source_text(name: str) -> str:
     s = get(name).SOURCE
     if s.get('kind') == 'local':
-        return f'local numpy implementation (data_analysis_gui/decoders/{name}.py)'
-    return f'{s["repo"]}@{s["commit"]}:{s["path"]} (vendored, data_analysis_gui/decoders/vendor/sdk_{s["commit"][:7]})'
+        return f'local numpy implementation (bci_data_analysis_gui/decoders/{name}.py)'
+    return f'{s["repo"]}@{s["commit"]}:{s["path"]} (vendored, bci_data_analysis_gui/decoders/vendor/sdk_{s["commit"][:7]})'
 
 
 # ---------------------------------------------------------------- data

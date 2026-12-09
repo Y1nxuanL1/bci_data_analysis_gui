@@ -7,15 +7,15 @@ from matplotlib.colors import ListedColormap,BoundaryNorm
 from matplotlib.patches import Patch
 from matplotlib.backends.backend_pdf import PdfPages
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C,storage
-from data_analysis_gui.core.channels import read_layout,layout_grid
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.core import analysis as A
-from data_analysis_gui.runner import build_context
-from data_analysis_gui.sections.s05_anova_v1.section import SECTION,channel_anova
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
+from bci_data_analysis_gui import config as C,storage
+from bci_data_analysis_gui.core.channels import read_layout,layout_grid
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core import analysis as A
+from bci_data_analysis_gui.runner import build_context
+from bci_data_analysis_gui.sections.s05_anova_v1.section import SECTION,channel_anova
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo');OUT=ROOT/'single/S05'
 def read(path):
  with path.open(encoding='utf-8-sig') as f:return list(csv.DictReader(line for line in f if line.strip() and not line.startswith('#')))

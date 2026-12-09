@@ -7,7 +7,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parent))
 from export_s14_depth_summary import joined_rows,depth_figure,ROOT as SUMMARY
 from export_depth_weights_and_firing import fig_profiles,KEYS
 from export_s05_tuning_layouts import tuning_figure,read_layout,load_depths,C,storage
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import figure as active_figure
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import figure as active_figure
 SINGLE=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/single')
 def read(p):
  with p.open(encoding='utf-8-sig') as f:return list(csv.DictReader(x for x in f if x.strip() and not x.startswith('#')))

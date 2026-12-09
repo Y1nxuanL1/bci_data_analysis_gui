@@ -153,17 +153,17 @@ def permutation_null_accuracy(operator, y, blocks, tested, n_perm=200, seed=2026
 
 
 # ---------------------------------------------------------------- Kalman filter / velocity CV
-# The decoders live in `data_analysis_gui.decoders` (one module per decoder); these wrappers keep
-# the historical API used by other sections. Imports are lazy: data_analysis_gui.decoders imports
+# The decoders live in `bci_data_analysis_gui.decoders` (one module per decoder); these wrappers keep
+# the historical API used by other sections. Imports are lazy: bci_data_analysis_gui.decoders imports
 # this module for `block_folds`.
 def kf_fit(z, v, sequence, lam=1e-4, q_shrinkage=0.5):
-    """Velocity Kalman filter fit; see `data_analysis_gui.decoders.velocity_kf.kf_fit`."""
+    """Velocity Kalman filter fit; see `bci_data_analysis_gui.decoders.velocity_kf.kf_fit`."""
     from ..decoders.velocity_kf import kf_fit as fit
     return fit(z, v, sequence, lam, q_shrinkage)
 
 
 def kf_predict(par, z, sequence):
-    """Batch KF replay; see `data_analysis_gui.decoders.velocity_kf.kf_predict`."""
+    """Batch KF replay; see `bci_data_analysis_gui.decoders.velocity_kf.kf_predict`."""
     from ..decoders.velocity_kf import kf_predict as predict
     return predict(par, z, sequence)
 
@@ -172,7 +172,7 @@ def cv_velocity(features, velocity, trial_of_bin, sequence, blocks_of_bin, model
                 lam_ridge=1.0, lam_kf=1e-4, q_shrinkage=0.5, n_folds=5):
     """Block-CV velocity decoding on bins. Returns predictions per model and fold labels.
 
-    Delegates to `data_analysis_gui.decoders.cv_decode` with the local `ridge` and `velocity_kf`
+    Delegates to `bci_data_analysis_gui.decoders.cv_decode` with the local `ridge` and `velocity_kf`
     decoders ('kf' is the historical key for velocity_kf); numerics are unchanged.
     """
     from .. import decoders as D

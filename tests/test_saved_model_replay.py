@@ -7,7 +7,7 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import (
+from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import (
     filter_saved, manifest, replay, signature_dependencies, resolve_run,
 )
 

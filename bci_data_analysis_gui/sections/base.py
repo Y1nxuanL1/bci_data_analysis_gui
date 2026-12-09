@@ -1,6 +1,6 @@
 """Section contract.
 
-Each analysis lives in its own versioned folder `data_analysis_gui/sections/<id>_<name>_v<N>/`
+Each analysis lives in its own versioned folder `bci_data_analysis_gui/sections/<id>_<name>_v<N>/`
 containing `section.py` that defines a module-level `SECTION` instance. The registry
 discovers folders automatically; when several versions of one id exist the highest
 version is shown by default and older ones stay selectable.

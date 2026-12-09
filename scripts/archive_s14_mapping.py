@@ -2,10 +2,10 @@ from pathlib import Path
 import shutil,json,csv,sys
 import numpy as np
 sys.path.insert(0,str(Path.cwd()))
-from data_analysis_gui import storage
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.sections.base import SectionResult
-from data_analysis_gui.sections.s14_decoder_weights_v1.section import channel_rows,append_weight_figures
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.sections.base import SectionResult
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import channel_rows,append_weight_figures
 single=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/single');archive=single/'old_mapping'
 for name in ['S14','S14_05_norm_weighting_heatmap','S14_05_norm_weighting_heatmap_origin_lower']:
  src=single/name;dst=archive/name

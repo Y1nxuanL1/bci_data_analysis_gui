@@ -4,9 +4,9 @@ import csv,html,json,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import matplotlib
 matplotlib.use('Agg')
-from data_analysis_gui import storage
-from data_analysis_gui.report_bga import render_daily_bga,first_run
-from data_analysis_gui.report_run_pool import RunPool,atomic_json
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.report_bga import render_daily_bga,first_run
+from bci_data_analysis_gui.report_run_pool import RunPool,atomic_json
 
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-10_2026-11-23_60runs_v1')
 AUDIT=ROOT.parent.parent/'import_20261123/daily_bga_backfill'

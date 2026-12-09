@@ -10,11 +10,11 @@ import numpy as np
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C, storage
-from data_analysis_gui.core.channels import read_layout
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.sections.s14_decoder_weights_v1.section import channel_rows, append_weight_figures
-from data_analysis_gui.sections.x09_decoder_weights_v1.section import aggregate_result, SECTION
+from bci_data_analysis_gui import config as C, storage
+from bci_data_analysis_gui.core.channels import read_layout
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import channel_rows, append_weight_figures
+from bci_data_analysis_gui.sections.x09_decoder_weights_v1.section import aggregate_result, SECTION
 
 
 def main():
@@ -50,7 +50,7 @@ def main():
         runs.append(rows); labels.append(s['recording'])
         unit = 'velocity / input SD' if s['weight_basis'] == 'per_SD' else (
             'velocity / sqrt(Hz)' if s['source_section']['params']['sqrt'] else 'velocity / Hz')
-        from data_analysis_gui.sections.base import SectionResult
+        from bci_data_analysis_gui.sections.base import SectionResult
         result = SectionResult()
         append_weight_figures(result, layout, rows,
                               f'{s["recording"]}\n{s["decoder"]}; {s["weight_basis"]}; {s["n_bins"]} bins', unit,

@@ -6,9 +6,9 @@ import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 import matplotlib
 matplotlib.use('Agg')
-from data_analysis_gui import storage
-from data_analysis_gui.report_bga import render_daily_bga,first_usable_run
-from data_analysis_gui.report_run_pool import RunPool,atomic_json,link_file
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.report_bga import render_daily_bga,first_usable_run
+from bci_data_analysis_gui.report_run_pool import RunPool,atomic_json,link_file
 
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-10_2026-11-23_60runs_v1')
 REL=Path('02_通道稳定性分析/BGA_daily_first_run')

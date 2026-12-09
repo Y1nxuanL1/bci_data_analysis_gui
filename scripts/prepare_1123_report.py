@@ -3,9 +3,9 @@ from pathlib import Path
 from dataclasses import replace
 import hashlib,json,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C
-from data_analysis_gui.core.catalog import format_run_name,scan
-from data_analysis_gui.reporting import report_plan
+from bci_data_analysis_gui import config as C
+from bci_data_analysis_gui.core.catalog import format_run_name,scan
+from bci_data_analysis_gui.reporting import report_plan
 
 ROOT=C.DEFAULT_DATA_ROOT.resolve()
 AUDIT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/import_20261123')
@@ -66,7 +66,7 @@ def request():
     records,notice=scan(ROOT)
     selected=[r for r in records if '2026-11-10'<=r.date<='2026-11-23' and r.date!='2026-11-16']
     # Header-complete aborted XDFs may contain no usable cursor trajectory at all.
-    from data_analysis_gui.core.xdf_io import load_streams
+    from bci_data_analysis_gui.core.xdf_io import load_streams
     for i,r in enumerate(selected):
         if not r.reason and r.date=='2026-11-23' and r.path.stat().st_size<1_000_000:
             streams,_=load_streams(r.path)

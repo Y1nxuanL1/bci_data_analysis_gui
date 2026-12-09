@@ -16,15 +16,15 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C, storage
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.channels import read_layout
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.sections import versions
-from data_analysis_gui.sections.base import SectionResult
-from data_analysis_gui.sections.result_summaries import result_sentence
-from data_analysis_gui.sections.s14_decoder_weights_v1.section import (
+from bci_data_analysis_gui import config as C, storage
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.channels import read_layout
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.sections import versions
+from bci_data_analysis_gui.sections.base import SectionResult
+from bci_data_analysis_gui.sections.result_summaries import result_sentence
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import (
     append_weight_figures, channel_rows, depth_rows)
 
 

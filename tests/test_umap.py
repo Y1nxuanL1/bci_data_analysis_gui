@@ -6,10 +6,10 @@ import numpy as np
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui.runner import build_context, run_section
-from data_analysis_gui.sections.s04_dimensionality_v1.section import SECTION, umap_embedding
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.runner import build_context, run_section
+from bci_data_analysis_gui.sections.s04_dimensionality_v1.section import SECTION, umap_embedding
 
 
 def test_umap_reproducible_and_caps_neighbors():

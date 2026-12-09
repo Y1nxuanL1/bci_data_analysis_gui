@@ -4,12 +4,12 @@ import sys,json,csv,math
 from collections import defaultdict
 import numpy as np
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import config as C,storage
-from data_analysis_gui.core import behavior
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps,co8_bps
-from data_analysis_gui.sections.s13_online_behavior_v1.section import behavior_figure
-from data_analysis_gui.sections.base import new_figure
+from bci_data_analysis_gui import config as C,storage
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps,co8_bps
+from bci_data_analysis_gui.sections.s13_online_behavior_v1.section import behavior_figure
+from bci_data_analysis_gui.sections.base import new_figure
 ROOT=C.DEFAULT_DATA_ROOT;BASE=Path('E:/AitBCI/data_analysis_gui_output/keaiduo');AUDIT=BASE/'import_20261116_1118'
 def write(p,rows):
  if not rows:return

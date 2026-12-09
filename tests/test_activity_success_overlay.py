@@ -4,10 +4,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from data_analysis_gui.core import behavior
-from data_analysis_gui.core.catalog import Recording
-from data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
-from data_analysis_gui.sections.x01_channel_stability_v1.section import tuning_counts
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.core.catalog import Recording
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import tuning_counts
 
 
 def test_success_summary_is_distribution_of_block_rates_and_counts_timeouts():

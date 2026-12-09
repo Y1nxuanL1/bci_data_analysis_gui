@@ -4,7 +4,7 @@ Two fully separate workbenches share one Topbar (Preprocessing):
   单日  — recording list + section navigator on the left, one result on the right
   跨天  — recording selection table with a date timeline on top, one tab per cross section
 Results are searched in storage first; only missing results are computed, in a
-child process (`python -m data_analysis_gui.worker`) that reports progress line by line.
+child process (`python -m bci_data_analysis_gui.worker`) that reports progress line by line.
 """
 from __future__ import annotations
 

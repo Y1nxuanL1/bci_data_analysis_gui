@@ -1,6 +1,6 @@
 """Compute worker run in a child process by the GUI (and usable from the CLI).
 
-    python -X utf8 -m data_analysis_gui.worker request.json
+    python -X utf8 -m bci_data_analysis_gui.worker request.json
 
 The request lists jobs (section + recordings + params). For each job the worker
 first searches storage for a valid result with the same signature and only

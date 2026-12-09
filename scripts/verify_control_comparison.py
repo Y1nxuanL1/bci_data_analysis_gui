@@ -2,7 +2,7 @@
 from pathlib import Path
 import json,math,zipfile,xml.etree.ElementTree as ET,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.control_comparison import CATEGORY
+from bci_data_analysis_gui.control_comparison import CATEGORY
 root=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-10_2026-11-23_60runs_v1')/CATEGORY/'summary_all_runs'
 d=json.loads((root/'comparison_data.json').read_text(encoding='utf-8'))
 ns={'s':'http://schemas.openxmlformats.org/spreadsheetml/2006/main'}

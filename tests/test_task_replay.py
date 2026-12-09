@@ -5,10 +5,10 @@ from types import SimpleNamespace
 import numpy as np
 import pytest
 
-from data_analysis_gui.core.catalog import Recording
-from data_analysis_gui.sections.s15_task_replay_v1.replay import PlaybackClock, build_payload, sample_at, source_files
-from data_analysis_gui.sections.s15_task_replay_v1.section import SECTION
-from data_analysis_gui.sections.s15_task_replay_v1.clips import replay_clips
+from bci_data_analysis_gui.core.catalog import Recording
+from bci_data_analysis_gui.sections.s15_task_replay_v1.replay import PlaybackClock, build_payload, sample_at, source_files
+from bci_data_analysis_gui.sections.s15_task_replay_v1.section import SECTION
+from bci_data_analysis_gui.sections.s15_task_replay_v1.clips import replay_clips
 
 
 def session(tmp_path, mode='grid'):
@@ -123,7 +123,7 @@ def test_short_grid_transition_is_smooth_but_reset_and_gap_are_not(tmp_path):
 
 def test_recorded_bps_exact_trial_values_and_no_clip_rebasing(tmp_path):
     import csv
-    from data_analysis_gui.sections.s15_task_replay_v1.recorded_bps import read_recorded_bps,bps_for_state
+    from bci_data_analysis_gui.sections.s15_task_replay_v1.recorded_bps import read_recorded_bps,bps_for_state
     path=tmp_path/'rolling_metrics.csv'
     fields=['task_mode','sample_reason','block_num','trial_num_overall','achieved_bitrate_bps','window_sec']
     rows=[['grid','trial_result',1,22,'1.234567890123456',60],
@@ -141,7 +141,7 @@ def test_recorded_bps_exact_trial_values_and_no_clip_rebasing(tmp_path):
 
 
 def test_conflicting_recorded_bps_is_reported(tmp_path):
-    from data_analysis_gui.sections.s15_task_replay_v1.recorded_bps import read_recorded_bps
+    from bci_data_analysis_gui.sections.s15_task_replay_v1.recorded_bps import read_recorded_bps
     path=tmp_path/'rolling_metrics.csv'
     path.write_text('task_mode,sample_reason,block_num,trial_num_overall,achieved_bitrate_bps,window_sec\ngrid,trial_result,1,1,1.2,60\ngrid,trial_result,1,1,1.3,60\n')
     with pytest.raises(ValueError,match='冲突'):read_recorded_bps({'rolling_metrics':path},'grid')
@@ -178,10 +178,10 @@ def test_normalized_legacy_config_and_actual_window(tmp_path):
 
 
 def test_storage_hashes_and_batch_exports_player(tmp_path):
-    from data_analysis_gui import storage
-    from data_analysis_gui.exporting import export_batch,export_result
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.sections.base import AnalysisContext
+    from bci_data_analysis_gui import storage
+    from bci_data_analysis_gui.exporting import export_batch,export_result
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.sections.base import AnalysisContext
     s=session(tmp_path)
     ctx=AnalysisContext([s],[],TrialFilter(),SECTION.defaults())
     result=SECTION.run(ctx)
@@ -199,8 +199,8 @@ def test_storage_hashes_and_batch_exports_player(tmp_path):
 
 
 def test_replay_sources_invalidate_signature(tmp_path,monkeypatch):
-    from data_analysis_gui import storage
-    from data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui import storage
+    from bci_data_analysis_gui.core.filters import TrialFilter
     s=session(tmp_path)
     monkeypatch.setattr(storage,'recording_sha',lambda path:'xdf-hash')
     def sig():return storage.fingerprint(storage.signature_inputs(SECTION,[s.recording],TrialFilter(),SECTION.defaults()))
@@ -212,7 +212,7 @@ def test_replay_sources_invalidate_signature(tmp_path,monkeypatch):
 
 def test_embedded_player_controls_and_cleanup(tmp_path):
     import tkinter as tk
-    from data_analysis_gui.gui.task_replay import ReplayView
+    from bci_data_analysis_gui.gui.task_replay import ReplayView
     try:
         root=tk.Tk()
     except tk.TclError:

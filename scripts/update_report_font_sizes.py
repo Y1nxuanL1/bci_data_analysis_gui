@@ -12,7 +12,7 @@ import sys
 from xml.etree import ElementTree as ET
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import storage
+from bci_data_analysis_gui import storage
 
 ROOT = Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report')
 AUDIT = ROOT.parent/'font_update_18_14_11'
@@ -76,7 +76,7 @@ def is_schematic(p):
 
 
 def save(fig, png, source, *, dpi=300):
-    from data_analysis_gui.core.style import finish_figure
+    from bci_data_analysis_gui.core.style import finish_figure
     png = Path(png)
     before = backup(png)
     finish_figure(fig)

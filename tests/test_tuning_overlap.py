@@ -4,13 +4,13 @@ from dataclasses import replace
 import numpy as np
 import pytest
 
-from data_analysis_gui import storage
-from data_analysis_gui.cli import _param_filter
-from data_analysis_gui.core.filters import TrialFilter
-from data_analysis_gui.core.synthetic import make_session
-from data_analysis_gui.runner import build_context, run_section
-from data_analysis_gui.sections import versions
-from data_analysis_gui.sections.s07_baseline_change_v1.overlap import (
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.cli import _param_filter
+from bci_data_analysis_gui.core.filters import TrialFilter
+from bci_data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.runner import build_context, run_section
+from bci_data_analysis_gui.sections import versions
+from bci_data_analysis_gui.sections.s07_baseline_change_v1.overlap import (
     PARTITIONS, classify, collect, overlap_rows, tier_rows,
 )
 
@@ -134,7 +134,7 @@ def test_no_config_and_unavailable_source_are_explicit():
 
 
 def test_gui_collects_saved_and_edited_source_parameters():
-    from data_analysis_gui.gui.app import SingleView
+    from bci_data_analysis_gui.gui.app import SingleView
 
     class FakeForm:
         def raw(self):
@@ -152,7 +152,7 @@ def test_gui_collects_saved_and_edited_source_parameters():
 
 
 def test_direction_specific_timing_ties_and_untestable_directions(monkeypatch):
-    from data_analysis_gui.sections.s07_baseline_change_v1 import directional as D
+    from bci_data_analysis_gui.sections.s07_baseline_change_v1 import directional as D
     section = versions('s07')[-1]
     from types import SimpleNamespace
     ctx = build_context([make_session(n_blocks=2)], TrialFilter(), {}, section)

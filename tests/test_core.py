@@ -1,10 +1,10 @@
 import numpy as np
 
-from data_analysis_gui.core import analysis as A
-from data_analysis_gui.core.channels import column_tiers, id_grid, read_channel_config
-from data_analysis_gui.core.features import velocity_bins
-from data_analysis_gui.core.filters import TrialFilter, apply_filter, direction_tuning_cohort
-from data_analysis_gui.core.synthetic import make_session
+from bci_data_analysis_gui.core import analysis as A
+from bci_data_analysis_gui.core.channels import column_tiers, id_grid, read_channel_config
+from bci_data_analysis_gui.core.features import velocity_bins
+from bci_data_analysis_gui.core.filters import TrialFilter, apply_filter, direction_tuning_cohort
+from bci_data_analysis_gui.core.synthetic import make_session
 
 
 def test_trial_reasons_and_success():
@@ -143,5 +143,5 @@ def test_direction_tuning_clips_short_trial_and_acquire_bins_stop_at_hit():
 
 
 def test_no_layout_means_index_grid():
-    from data_analysis_gui.core.channels import read_layout
+    from bci_data_analysis_gui.core.channels import read_layout
     assert read_layout('') is None            # unchecked: default index arrangement on 128 x 8

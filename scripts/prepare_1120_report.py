@@ -2,9 +2,9 @@
 from pathlib import Path
 import csv, hashlib, html, json, sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.core.catalog import format_run_name,scan
-from data_analysis_gui.reporting import report_plan
-from data_analysis_gui import config as C
+from bci_data_analysis_gui.core.catalog import format_run_name,scan
+from bci_data_analysis_gui.reporting import report_plan
+from bci_data_analysis_gui import config as C
 
 ROOT=C.DEFAULT_DATA_ROOT.resolve()
 OUT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/import_20261120')

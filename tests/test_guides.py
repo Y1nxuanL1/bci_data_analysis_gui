@@ -3,9 +3,9 @@ import re
 
 import pytest
 
-from data_analysis_gui.sections import sections
-from data_analysis_gui.sections.guide import figure_guide, figure_titles, load_guide
-from data_analysis_gui.sections.result_summaries import result_sentence
+from bci_data_analysis_gui.sections import sections
+from bci_data_analysis_gui.sections.guide import figure_guide, figure_titles, load_guide
+from bci_data_analysis_gui.sections.result_summaries import result_sentence
 
 SECTIONS = sections('single') + sections('cross')
 
@@ -61,9 +61,9 @@ def test_grid_and_online_readouts_preserve_interpretation_limits():
 
 @pytest.mark.parametrize('section_id', ['s09', 's12'])
 def test_grid_result_and_all_generated_figures_have_guidance(section_id):
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.core.synthetic import make_session
-    from data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.core.synthetic import make_session
+    from bci_data_analysis_gui.runner import build_context, run_section
 
     section = next(s for s in SECTIONS if s.id == section_id)
     session = make_session(task_mode='grid')

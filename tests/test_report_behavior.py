@@ -2,7 +2,7 @@ import csv,json
 from datetime import datetime,timedelta
 import pytest
 from matplotlib.figure import Figure
-from data_analysis_gui.report_behavior import render_offline_behavior,CATEGORIES
+from bci_data_analysis_gui.report_behavior import render_offline_behavior,CATEGORIES
 
 
 @pytest.mark.parametrize('online',[False,True])

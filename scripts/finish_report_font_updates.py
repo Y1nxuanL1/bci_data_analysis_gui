@@ -10,7 +10,7 @@ import numpy as np
 from matplotlib.figure import Figure
 from update_report_font_sizes import ROOT,AUDIT,read,typed,save,is_schematic
 from redraw_report_statistics_fonts import data,meta,statistical_figure,supplementary
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
 
 
 def montages(p):

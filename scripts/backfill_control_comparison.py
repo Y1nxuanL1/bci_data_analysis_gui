@@ -2,9 +2,9 @@
 import sys,json,hashlib
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.control_comparison import render_comparison,CATEGORY
-from data_analysis_gui.report_run_pool import RunPool,atomic_json
-from data_analysis_gui.core.style import apply
+from bci_data_analysis_gui.control_comparison import render_comparison,CATEGORY
+from bci_data_analysis_gui.report_run_pool import RunPool,atomic_json
+from bci_data_analysis_gui.core.style import apply
 
 root=Path(sys.argv[1] if len(sys.argv)>1 else 'E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-10_2026-11-23_60runs_v1')
 def digest(p):return hashlib.sha256(p.read_bytes()).hexdigest()

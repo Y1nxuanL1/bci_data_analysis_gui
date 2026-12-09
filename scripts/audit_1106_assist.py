@@ -7,10 +7,10 @@ import csv
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import numpy as np
 from matplotlib.figure import Figure
-from data_analysis_gui.core.catalog import describe
-from data_analysis_gui.core.session import Session
-from data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import replay
-from data_analysis_gui.sections.s11_online_vs_offline_v1.section import scores
+from bci_data_analysis_gui.core.catalog import describe
+from bci_data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.model_replay import replay
+from bci_data_analysis_gui.sections.s11_online_vs_offline_v1.section import scores
 
 ROOT = Path('E:/AitBCI/data/keaiduo/20261106')
 OUT = Path('E:/AitBCI/data_analysis_gui_output/keaiduo/comparisons/20261106_assist_mechanism')

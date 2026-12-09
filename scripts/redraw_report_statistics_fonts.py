@@ -12,12 +12,12 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
-from data_analysis_gui.core.channels import read_layout
-from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths, figure as active_figure
-from data_analysis_gui import config as C, storage
-from data_analysis_gui.report_spatial import sites_figure, profile_figure
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
-from data_analysis_gui.sections.s13_online_behavior_v1.section import behavior_figure
+from bci_data_analysis_gui.core.channels import read_layout
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths, figure as active_figure
+from bci_data_analysis_gui import config as C, storage
+from bci_data_analysis_gui.report_spatial import sites_figure, profile_figure
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.sections.s13_online_behavior_v1.section import behavior_figure
 from update_report_font_sizes import ROOT, AUDIT, LOG, backup, record, read, typed, save
 
 LAYOUT = read_layout()
@@ -122,7 +122,7 @@ def historical_45(p):
     name=p.stem;seven='7shank' in str(p);s14=OLD/'S14';s05=OLD/'S05'
     if p.parent.name.startswith('S14_0') or p.parent.name in ('S14_05_norm_weighting_heatmap','S14_05_norm_weighting_heatmap_origin_lower'):
         if '_active_' not in p.parent.name:
-            from data_analysis_gui.sections.s14_decoder_weights_v1.section import weight_figure
+            from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import weight_figure
             entry=collection()[p.name];folder=Path(entry['source']);m=meta(str(folder/'result.json'))
             source=folder/'tables/channel_weights.csv';rows=[r for r in data(str(source)) if str(r['transmitted']).lower()=='true']
             rows.sort(key=lambda r:int(r['stored_column_0based']));component='vx' if '_vx_' in p.parent.name else 'vy' if '_vy_' in p.parent.name else 'norm'
@@ -166,11 +166,11 @@ def supplementary(p):
     if report is None:return None
     m=meta(str(report/'report.json'))
     if 'Electrode_Activity_and_Direction_Tuning' in p.name and m.get('activity_success_overlay',{}).get('data'):
-        from data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
+        from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
         return ChannelStability.activity(m['activity_success_overlay']['data']),report/'report.json'
     if p.name.startswith('X00_'):
-        from data_analysis_gui.core.catalog import Recording, describe
-        from data_analysis_gui.sections.session_overview import session_overview,PAGES
+        from bci_data_analysis_gui.core.catalog import Recording, describe
+        from bci_data_analysis_gui.sections.session_overview import session_overview,PAGES
         for source in m['sources']:
             if source['section']!='x00' or str(p.relative_to(report)) not in source['pngs']:continue
             folder=Path(source['folder']);r=meta(str(folder/'result.json'))
@@ -187,7 +187,7 @@ def supplementary(p):
             if match:
                 fig,_=session_overview(records,PAGES[int(match[1])-1][0]);return fig,folder/'result.json'
     if p.name=='Velocity.png':
-        from data_analysis_gui.reporting import _velocity_figure
+        from bci_data_analysis_gui.reporting import _velocity_figure
         entries=[]
         for source in m['sources']:
             if source['section']!='s10':continue
@@ -195,15 +195,15 @@ def supplementary(p):
             selected=next(x for x in m['selection'] if Path(x['path']).name==original)
             entries.append(dict(record=r,label=selected['label'],date=selected['date']))
         # Draw through the existing helper, intercepting only its final save.
-        import data_analysis_gui.reporting as reporting
+        import bci_data_analysis_gui.reporting as reporting
         original=reporting._save_png;captured=[]
         reporting._save_png=lambda fig,*args:captured.append(fig)
         try:_velocity_figure(entries,100,p.parent)
         finally:reporting._save_png=original
         return captured[0],report/'report.json'
     if p.name.endswith('Grid_Behavior.png'):
-        from data_analysis_gui.reporting import _grid_behavior
-        import data_analysis_gui.reporting as reporting
+        from bci_data_analysis_gui.reporting import _grid_behavior
+        import bci_data_analysis_gui.reporting as reporting
         for source in m['sources']:
             if source['section']!='s13':continue
             folder=Path(source['folder']);r=meta(str(folder/'result.json'));recording=r['inputs']['recordings'][0]['name']

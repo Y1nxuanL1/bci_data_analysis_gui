@@ -2,12 +2,12 @@
 from pathlib import Path
 import csv,json,math,sys
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.report_run_pool import RunPool
-from data_analysis_gui import storage
-from data_analysis_gui.report_bga import bga_data_inputs
-from data_analysis_gui.report_behavior import bundle_files,folder_info,behavior_run_inputs,CATEGORIES
-from data_analysis_gui.core import behavior
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.report_run_pool import RunPool
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.report_bga import bga_data_inputs
+from bci_data_analysis_gui.report_behavior import bundle_files,folder_info,behavior_run_inputs,CATEGORIES
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
 
 ROOT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report')
 

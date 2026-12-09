@@ -17,7 +17,7 @@ from scipy import linalg
 
 NAME = 'ridge'
 LABEL = 'Ridge'
-SOURCE = dict(kind='local', path='data_analysis_gui/decoders/ridge.py')
+SOURCE = dict(kind='local', path='bci_data_analysis_gui/decoders/ridge.py')
 BIN_SECONDS = None
 DEFAULTS = {'lam_ridge': 1.0}
 METHOD = ('Ridge regression of bin velocity on features z-scored with training-row mean/SD (constant training '

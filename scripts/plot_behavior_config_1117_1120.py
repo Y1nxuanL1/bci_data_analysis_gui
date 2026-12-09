@@ -7,11 +7,11 @@ matplotlib.use('Agg')
 import matplotlib.pyplot as plt
 from matplotlib.lines import Line2D
 sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui import storage
-from data_analysis_gui.report_run_pool import RunPool
-from data_analysis_gui.report_behavior import bundle_files,behavior_run_inputs,_compute_run_behavior
-from data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
-from data_analysis_gui.core import style
+from bci_data_analysis_gui import storage
+from bci_data_analysis_gui.report_run_pool import RunPool
+from bci_data_analysis_gui.report_behavior import bundle_files,behavior_run_inputs,_compute_run_behavior
+from bci_data_analysis_gui.sections.s13_online_behavior_v1 import rolling_bps
+from bci_data_analysis_gui.core import style
 
 REPORT=Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-11_2026-11-20_52runs_v1')
 OUT=REPORT/'11_1117_1120_脑控与离线摇杆_BPS_TTT'

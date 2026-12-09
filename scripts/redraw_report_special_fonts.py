@@ -9,7 +9,7 @@ sys.path.insert(0,str(Path(__file__).resolve().parents[1]))
 sys.path.insert(0,str(Path(__file__).resolve().parent))
 import numpy as np
 import matplotlib.pyplot as plt
-from data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.core.style import finish_figure
 from update_report_font_sizes import ROOT,AUDIT,backup,record,typed,read,save
 
 REPORT=ROOT/'2026-11-04_2026-11-11_25runs_v1'

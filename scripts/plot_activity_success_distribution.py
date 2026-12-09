@@ -17,9 +17,9 @@ from matplotlib.lines import Line2D
 from scipy.stats import norm
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.core import behavior
-from data_analysis_gui.core.style import finish_figure
-from data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
+from bci_data_analysis_gui.core import behavior
+from bci_data_analysis_gui.core.style import finish_figure
+from bci_data_analysis_gui.sections.x01_channel_stability_v1.section import ChannelStability
 
 REPORT = Path('E:/AitBCI/data_analysis_gui_output/keaiduo/report/2026-11-04_2026-11-11_25runs_v1')
 OUT = REPORT / 'additional_figures'

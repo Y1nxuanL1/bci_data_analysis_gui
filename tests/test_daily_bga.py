@@ -1,6 +1,6 @@
 from pathlib import Path
 import numpy as np
-from data_analysis_gui.report_bga import first_run,first_run_status,first_usable_run
+from bci_data_analysis_gui.report_bga import first_run,first_run_status,first_usable_run
 
 
 def test_first_run_is_not_replaced_by_later_recorded_run(tmp_path):
@@ -12,7 +12,7 @@ def test_first_run_is_not_replaced_by_later_recorded_run(tmp_path):
 
 
 def test_daily_selection_skips_missing_and_broken_xdf_and_accepts_zero_codes(tmp_path,monkeypatch):
-    from data_analysis_gui import report_bga
+    from bci_data_analysis_gui import report_bga
     for i in range(1,5):(tmp_path/f'run-{i:03d}-Grid-offline').mkdir()
     for i in (2,3,4):(tmp_path/f'run-{i:03d}-Grid-offline/data.xdf').write_bytes(b'xdf')
     calls=[]
@@ -36,7 +36,7 @@ def test_daily_selection_reports_unavailable_only_after_checking_all_runs(tmp_pa
 
 
 def test_daily_selection_respects_explicit_run_scope(tmp_path,monkeypatch):
-    from data_analysis_gui import report_bga
+    from bci_data_analysis_gui import report_bga
     first=tmp_path/'run-001-Grid-offline';second=tmp_path/'run-002-Grid-offline'
     for folder in (first,second):folder.mkdir();(folder/'data.xdf').write_bytes(b'xdf')
     calls=[]
@@ -49,7 +49,7 @@ def test_daily_selection_respects_explicit_run_scope(tmp_path,monkeypatch):
 
 
 def test_spike_only_run_uses_explicit_channel_identity_and_zero_is_observed(tmp_path,monkeypatch):
-    from data_analysis_gui import report_bga
+    from bci_data_analysis_gui import report_bga
     path=tmp_path/'spikes.xdf';path.write_bytes(b'spike-only')
     stream={'info':{'desc':[{'channel_ids':['3,1']}]},'time_series':np.array([[0,1],[0,3]]),'time_stamps':np.array([1.,2.])}
     monkeypatch.setattr(report_bga,'load_streams',lambda p:({'spike_counts':stream},[]))
@@ -60,8 +60,8 @@ def test_spike_only_run_uses_explicit_channel_identity_and_zero_is_observed(tmp_
 
 def test_reference_style_uses_solid_shank_colors_and_preserves_typography():
     from matplotlib.colors import to_rgba
-    from data_analysis_gui.report_bga import bga_figure,SHANK_COLORS
-    from data_analysis_gui.core.style import finish_figure
+    from bci_data_analysis_gui.report_bga import bga_figure,SHANK_COLORS
+    from bci_data_analysis_gui.core.style import finish_figure
     layout={'bga_position':np.tile([[1,1]],(1024,1)),
             'position':np.column_stack([np.arange(1024)%128,np.arange(1024)%8])}
     values=np.full(1024,np.nan);values[:4]=[0,1,2,3]

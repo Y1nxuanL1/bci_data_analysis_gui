@@ -10,8 +10,8 @@ import sys
 import numpy as np
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
-from data_analysis_gui.core.catalog import scan
-from data_analysis_gui.core.session import Session
+from bci_data_analysis_gui.core.catalog import scan
+from bci_data_analysis_gui.core.session import Session
 
 BIN = 0.04
 INTER_TRIAL_S = 0.04
@@ -152,7 +152,7 @@ def load_cache(output, row, ids=None):
 
 
 def fit_projected(features, states_, velocities, sequences):
-    from data_analysis_gui.decoders.velocity_kf import kf_fit
+    from bci_data_analysis_gui.decoders.velocity_kf import kf_fit
 
     valid = sequences[1:] == sequences[:-1]
     transitions = np.ones((2, 2))
@@ -279,7 +279,7 @@ def summarize(bins, trials):
 
 
 def cross_validate(output, rows):
-    from data_analysis_gui.decoders.velocity_kf import kf_predict
+    from bci_data_analysis_gui.decoders.velocity_kf import kf_predict
 
     rows = [r for r in rows if not r['reason']]
     dates = sorted({r['date'] for r in rows})

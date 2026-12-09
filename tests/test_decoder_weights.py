@@ -7,10 +7,10 @@ import numpy as np
 import pytest
 from matplotlib.backends.backend_agg import FigureCanvasAgg
 
-from data_analysis_gui import config
-from data_analysis_gui.core.channels import read_layout, layout_grid
-from data_analysis_gui.decoders import DecoderData, get
-from data_analysis_gui.sections.s14_decoder_weights_v1.section import (
+from bci_data_analysis_gui import config
+from bci_data_analysis_gui.core.channels import read_layout, layout_grid
+from bci_data_analysis_gui.decoders import DecoderData, get
+from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import (
     SECTION, channel_rows, depth_rows, fit_weights, steady_gain)
 
 
@@ -122,10 +122,10 @@ def test_missing_sites_are_not_zero_and_depth_denominator_tracks_coverage(tmp_pa
 
 @pytest.mark.parametrize('decoder', ['ridge', 'velocity_kf'])
 def test_s14_six_figures_with_s10_parameters_and_exact_exported_values(tmp_path, decoder):
-    from data_analysis_gui.core.synthetic import make_session
-    from data_analysis_gui.core.filters import TrialFilter
-    from data_analysis_gui.runner import build_context, run_section
-    from data_analysis_gui.sections.guide import load_guide, figure_guide
+    from bci_data_analysis_gui.core.synthetic import make_session
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.runner import build_context, run_section
+    from bci_data_analysis_gui.sections.guide import load_guide, figure_guide
     params = {'decoder': decoder, '_source_sections': {
         's10': {'version': 'v1', 'params': {'bin': .2, 'n_bins': 4, 'lam_ridge': .3}}}}
     mapping = write_layout(tmp_path / 'mapping.xlsx')
@@ -156,14 +156,14 @@ def test_s14_six_figures_with_s10_parameters_and_exact_exported_values(tmp_path,
 
 
 def test_s14_refuses_index_grid_as_depth():
-    from data_analysis_gui.sections.base import AnalysisContext
+    from bci_data_analysis_gui.sections.base import AnalysisContext
     with pytest.raises(ValueError, match='新天枢'):
         SECTION.run(AnalysisContext([], [], None, SECTION.resolve_params()))
 
 
 def test_all_six_plots_use_absolute_reversed_hot_0_25_without_position_groups(tmp_path):
-    from data_analysis_gui.sections.base import SectionResult
-    from data_analysis_gui.sections.s14_decoder_weights_v1.section import append_weight_figures
+    from bci_data_analysis_gui.sections.base import SectionResult
+    from bci_data_analysis_gui.sections.s14_decoder_weights_v1.section import append_weight_figures
     layout = read_layout(write_layout(tmp_path / 'map.xlsx'))
     rows = channel_rows(layout, np.array([5, 22]), np.array([[-30., 4.], [0., -3.]]), [True, True])
     site = next(r for r in rows if r['electrode_id'] == 5)
@@ -193,7 +193,7 @@ def test_all_six_plots_use_absolute_reversed_hot_0_25_without_position_groups(tm
 
 
 def test_cross_weight_statistics_exclude_missing_retain_zeros_and_average_norm_first(tmp_path):
-    from data_analysis_gui.sections.x09_decoder_weights_v1.section import aggregate_result
+    from bci_data_analysis_gui.sections.x09_decoder_weights_v1.section import aggregate_result
     layout = read_layout(write_layout(tmp_path / 'mapping.xlsx'))
     a = channel_rows(layout, np.array([5, 22]), np.array([[3.,4.], [0.,0.]]), [True,False])
     b = channel_rows(layout, np.array([5]), np.array([[0.,10.]]), [True])
@@ -220,7 +220,7 @@ def test_cross_weight_statistics_exclude_missing_retain_zeros_and_average_norm_f
 
 
 def test_depth_counts_each_nonzero_channel_once_and_uses_depth_bin_boundaries():
-    from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import distribution
+    from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import distribution
     depths={ch:dict(channel_0based=ch,csv_shank=1,depth_original_um=d,depth_offset_um=0,depth_um=d)
             for ch,d in [(4,95),(1,100),(9,100),(21,200)]}
     bins,rows=distribution([5,2,10,22],np.array([3,0,1,2]),depths,100)
@@ -232,8 +232,8 @@ def test_depth_counts_each_nonzero_channel_once_and_uses_depth_bin_boundaries():
 
 def test_depth_distribution_uses_whole_run_even_for_a_single_transient_frame(tmp_path):
     from types import SimpleNamespace
-    from data_analysis_gui.sections.base import SectionResult
-    from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import append_distribution
+    from bci_data_analysis_gui.sections.base import SectionResult
+    from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import append_distribution
     session=SimpleNamespace(counts=np.array([[0,0,3],[1,0,0],[2,0,0]]),
                             electrode_ids=np.array([1,2,3]),label='test')
     result=SectionResult()
@@ -246,7 +246,7 @@ def test_depth_distribution_uses_whole_run_even_for_a_single_transient_frame(tmp
         result.figures[0][1].clear()
 
 def test_shank1_depth_offset_preserves_latest_mapping_order(tmp_path):
-    from data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths, distribution
+    from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths, distribution
     path=write_depth_csv(tmp_path/'depth.csv')
     depths=load_depths(path)
     positions=read_layout()['position']
