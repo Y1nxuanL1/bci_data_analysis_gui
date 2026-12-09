@@ -12,7 +12,7 @@ from bci_data_analysis_gui.core.filters import TrialFilter, apply_filter
 from bci_data_analysis_gui.core.synthetic import make_session
 from bci_data_analysis_gui.decoders.vendor import vendor_tool as V
 
-SDK_REPO = Path('E:/AitBCI/bci-decoder-sdk')
+from bci_data_analysis_gui.config import DECODER_SDK_REPO as SDK_REPO
 
 
 @pytest.fixture(scope='module')

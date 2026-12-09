@@ -20,9 +20,25 @@ uv run --locked python app.py
 ```
 
 独立 Python 3.11 环境，依赖 numpy / scipy / matplotlib / pyxdf / umap-learn；不需要安装 Decoder SDK（见「Decoder」）。
-本机默认数据根目录为 `D:/AitBCI/data/keaiduo`，也可在顶栏选择 `D:/AitBCI/data/hanhuo`。其他电脑默认使用 `E:/AitBCI/data/keaiduo`，可用 `DAGUI_DATA_ROOT` 覆盖。keaiduo 的物理布局默认读取 `channel_layout/TS3.0_ChannelMap_Final.xlsx`。本机映射校验值见下方的一键报告说明。
-旧默认布局偏好自动升级为新表，自定义路径继续保留；原 128×8 数值表仍可手动选择。缺失时其他图退回电极 ID 网格，S14 明确提示缺少新表。界面偏好保存在 `.local/preferences.json`。
-本机验证的最终通道映射为 `D:/AitBCI/data/keaiduo/channel_layout/TS3.0_ChannelMap_Final.xlsx`，SHA-256 为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec`。
+
+### 路径设置（只在 `app.py` 修改）
+
+本机相关的路径都写在仓库根目录 `app.py` 顶部的 `PATHS` 中，GUI、命令行、worker 子进程、测试和脚本都经 `bci_data_analysis_gui/config.py` 读取这一处，代码其他位置不写死盘符路径（`tests/test_config_paths.py` 会检查）。
+
+| 键 | 默认 | 作用 |
+|---|---|---|
+| `data_root_candidates` | `D:/AitBCI/data/keaiduo`、`E:/AitBCI/data/keaiduo` | 默认数据根目录，按顺序取第一个存在的目录；多台电脑共用一份列表 |
+| `legacy_data_roots` | `D:/AitBCI/<被试>` → `D:/AitBCI/data/<被试>` | 已保存偏好里的旧数据根目录自动映射到新位置（新位置存在时） |
+| `output_parent` | `None` | `None` 时把数据路径中最近的 `data` 换成 `data_analysis_gui_output`（`E:/AitBCI/data/keaiduo` → `E:/AitBCI/data_analysis_gui_output/keaiduo`）；填写后结果写到 `<output_parent>/<数据目录名>` |
+| `channel_layout_dir` | `None`（= `<数据根目录>/channel_layout`） | 布局表、深度表和 BGA 投影图所在目录 |
+| `layout_xlsx` / `depth_csv` / `bga_shank_projection` | `TS3.0_ChannelMap_Final.xlsx` 等 | 上述目录中的文件名 |
+| `local_dir` | `None`（= 仓库根目录 `.local/`） | 界面偏好、导出、SHA-256 缓存 |
+| `decoder_sdk_repo` | `E:/AitBCI/bci-decoder-sdk` | 重新生成 / 核对 vendor 快照用的 SDK checkout |
+| `artifact_node` / `artifact_node_modules` | `None`（自动查找 Codex 自带 Node） | Excel 导出用的 Node 与 node_modules |
+
+GUI 顶栏仍可临时切换数据根目录、布局表和输出目录（例如切到 `D:/AitBCI/data/hanhuo`），选择会保存在 `.local/preferences.json`，下次启动优先使用；清空该偏好即回到 `app.py` 的默认值。命令行用 `--data` 指定其他数据目录。
+keaiduo 的物理布局默认读取 `channel_layout/TS3.0_ChannelMap_Final.xlsx`。旧默认布局偏好自动升级为新表，自定义路径继续保留；原 128×8 数值表仍可手动选择。缺失时其他图退回电极 ID 网格，S14 明确提示缺少新表。
+已验证的最终通道映射为 `TS3.0_ChannelMap_Final.xlsx`，SHA-256 为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec`。
 
 单记录分析新增 **S14 · 解码权重与电极深度**：继承 S10 的 bin、窗口、sqrt 和训练参数，
 对当前 run 全量拟合 Ridge（默认）或 Velocity KF。输出 |wx|、|wy|、sqrt(wx²+wy²) 的热力图和数值图，共六张，
@@ -34,7 +50,7 @@ KF 使用稳态解码增益而非观测矩阵。Elec# 为沿杆位置序号，�
 S14 属于慢分析，可单独运行，或勾选包含慢分析后参与批量计算。
 
 S14 第七张图为有效通道深度分布：整段加载的 run 中任意一帧 code > 0 的通道计 1，
-默认按 100 µm 分箱，并按 Channel ID 对齐最终工作簿的 Shank 与沿轴坐标。深度权重与二值发放分布可用 scripts/export_depth_weights_and_firing.py 导出，code 1/2/3 每帧均计一次事件。
+默认按 100 µm 分箱，并按 Channel ID 对齐最终工作簿的 Shank 与沿轴坐标。一键报告的 `08_解码权重_S14` 导出深度权重与二值发放分布，code 1/2/3 每帧均计一次事件。
 图中 `single unit count` 沿用参考图标签，统计对象是有效通道，不是 spike sorting 分离的神经元数。
 深度 CSV 的内容纳入 S14 缓存签名，修改后自动重新计算。
 
@@ -46,7 +62,10 @@ S14 第七张图为有效通道深度分布：整段加载的 run 中任意一�
 
 ## 多台电脑同步
 
-本工具的仓库是 [Y1nxuanL1/bci_data_analysis_gui](https://github.com/Y1nxuanL1/bci_data_analysis_gui)，共享分支是 `origin/main`。在仓库根目录运行 Git 命令即可。各台电脑可以使用不同的盘符和数据目录。
+本工具的仓库是 [Y1nxuanL1/bci_data_analysis_gui](https://github.com/Y1nxuanL1/bci_data_analysis_gui)，共享分支是 `origin/main`。在仓库根目录运行 Git 命令即可。各台电脑可以使用不同的盘符和数据目录（见「路径设置」）。
+
+独立之前在 bci_tools 中的 8 个提交，标题以 `[bci_tools]` 开头；`bci_tools_legacy` 分支固定指向其中最后一个提交，作为独立前的版本标记，不在该分支上继续开发。已从仓库移除的一次性审计、迁移和报告脚本仍保留在 git 历史中：用 `git log --all -- scripts/<文件名>` 找到提交，再用 `git show <提交>:scripts/<文件名>` 取回。
+`.gitattributes` 让 `bci_data_analysis_gui/decoders/vendor/**` 检出时不做换行转换，Windows 上不需要再单独设置 `core.autocrlf=false`。
 
 ### 开工和更新
 
@@ -60,7 +79,7 @@ git rev-parse HEAD
 uv sync --locked
 ```
 
-有本机修改时先检查 `git diff` 和 `git diff --cached`。需要跨机继续时，把待交接的改动纳入下一个发布批次，向用户确认后再提交和推送。遇到分支分叉或修改重叠时，先比较双方改动，再决定如何整合。启动前按本机目录设置 GUI 的数据根目录、布局与输出路径。
+有本机修改时先检查 `git diff` 和 `git diff --cached`。需要跨机继续时，把待交接的改动纳入下一个发布批次，向用户确认后再提交和推送。遇到分支分叉或修改重叠时，先比较双方改动，再决定如何整合。新电脑首次启动前，确认 `app.py` 的 `PATHS` 中有本机存在的数据目录；目录不同就把本机路径加到 `data_root_candidates`，作为代码改动提交，不要只在本机修改。
 
 ### 开发、提交和发布
 
@@ -71,7 +90,7 @@ uv sync --locked
 
 Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本。原始 XDF、实验配置与日志、结果与缓存、`.venv` 和 `.local/preferences.json` 通过各自的数据存储或本机环境管理。独立分发的布局表和深度表用文件名及 SHA-256 对齐，例如 `Get-FileHash -Algorithm SHA256 <本机文件路径>`。交接报告时记录数据范围、运行参数、布局文件名及哈希、代码提交，并提供接收方可访问的数据或结果位置。
 
-当前交接涉及的新版布局资料是 `channel_layout/TS3.0_ChannelMap_Final.xlsx`，使用「电极shank通道对应」工作表。已核对版本的 SHA-256 为 `459E3E845B2B6A7ADECB15F3D0783FE7C69A78540D4941FFBECE22642516CEEC`。新版读取器和 GUI 默认路径的切换是待实现的代码任务，布局文件需要在目标电脑的数据目录中单独准备。
+外部布局资料是 `channel_layout/TS3.0_ChannelMap_Final.xlsx`，使用「电极shank通道对应」工作表。已核对版本的 SHA-256 为 `459E3E845B2B6A7ADECB15F3D0783FE7C69A78540D4941FFBECE22642516CEEC`。GUI 默认读取这张表；它不在仓库里，需要在目标电脑的数据目录中单独准备。
 
 ### 发给另一台电脑上 Codex 的指令
 
@@ -98,7 +117,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 
 命名备注仅标注有区别的实验条件：目标辅助开启时标 `ass速度`，手束缚时标 `restrained`；普通脑控不再附加 `arm-free` 或 `no-assist`，offline 不再重复附加 `manual`。完整控制参数仍保存在配置和 session_info.json 中。
 
-当前统一归档的 20261106 / 20261109 / 20261110 / 20261111 使用扁平目录：`日期/run-001-CO8或Grid-online或offline-note/` 下直接放 `xdf/`、`behavior/`、`config/`、`logs/`、`initial_weights/`、`refit/` 及说明。拆分保留来源 run 编号，按 session 时间顺序增加字母，例如 `run-006-a-CO8-online-note`、`run-006-b-Grid-online-note`、`run-006-c-Grid-online-note`。XDF 文件也以同一 run 名开头，再附加日期、rec 编号、片段类型及信号类型。一个 run 对应一个任务 session，其身份和分段信息保存在根目录 `session_info.json`，不再增加 `sessions/session-…` 两层。旧命名和嵌套目录仍兼容；GUI 的 Run 列保留 `006-a/b/c`。`scripts/rename_run_first.py` 为这次名称迁移工具，`scripts/flatten_run_sessions.py` 为目录提升工具；历史审计保留原样，当前名称见每日索引和最新 `run_naming_audit_*`。
+当前统一归档的 20261106 / 20261109 / 20261110 / 20261111 使用扁平目录：`日期/run-001-CO8或Grid-online或offline-note/` 下直接放 `xdf/`、`behavior/`、`config/`、`logs/`、`initial_weights/`、`refit/` 及说明。拆分保留来源 run 编号，按 session 时间顺序增加字母，例如 `run-006-a-CO8-online-note`、`run-006-b-Grid-online-note`、`run-006-c-Grid-online-note`。XDF 文件也以同一 run 名开头，再附加日期、rec 编号、片段类型及信号类型。一个 run 对应一个任务 session，其身份和分段信息保存在根目录 `session_info.json`，不再增加 `sessions/session-…` 两层。旧命名和嵌套目录仍兼容；GUI 的 Run 列保留 `006-a/b/c`。当时使用的名称迁移和目录提升脚本已从仓库移除（见「多台电脑同步」中的历史说明）；历史审计保留原样，当前名称见每日索引和最新 `run_naming_audit_*`。
 
 界面字体、配色、进度条和图像查看沿用 macaque GUI；Windows 上启用 per-monitor DPI 感知，避免模糊。
 
@@ -119,7 +138,7 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 - **结果查看**：每张图以 300 dpi PNG 预览（适应宽度 / 整页 / 100%，Ctrl+滚轮缩放、拖动平移），
   按钮打开 PNG / SVG / PDF / CSV、绘图数据表、「计算方式」和结果文件夹；另有 Summary 与统一的 Table View 标签页，所有结果表通过 Prev / Next 和下拉框切换，按需加载。
 
-本机录制数据按被试存放在 `D:/AitBCI/data/keaiduo` 和 `D:/AitBCI/data/hanhuo`。GUI 在本机默认打开 keaiduo，分析 hanhuo 时可选择其数据目录，或通过命令行 `--data D:/AitBCI/data/hanhuo` 指定。
+录制数据按被试存放，例如 `D:/AitBCI/data/keaiduo` 和 `D:/AitBCI/data/hanhuo`。GUI 默认打开 `app.py` 中第一个存在的数据目录，分析 hanhuo 时可在顶栏选择其数据目录，或通过命令行 `--data D:/AitBCI/data/hanhuo` 指定。
 
 GUI 和命令行的一键报告共用入选规则，默认保留 Trial 数 **≥ 50** 的 run。优先按匹配的行为 CSV 计数，缺失或无效时按 XDF 事件中的完整 trial 计数。仅有行为 CSV 的 run 可参加行为统计，神经分析使用可读 XDF。GUI 留空报告日期时，使用勾选记录及其日期跨度内仅有行为 CSV 的 run。填写起止日期时，以日期范围选择全部 run。勾选「取消一键报告的 Trial 数筛选」可绕开默认阈值。报告清单的 `run_filter` 记录入选、排除、仅行为统计及无法读取的 XDF。命令行示例为 `uv run --locked python -m bci_data_analysis_gui.cli --data D:/AitBCI/data/keaiduo --report 2026-11-23 2026-12-05`。
 
@@ -244,7 +263,7 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 - 快照逐文件原样复制，文件顶部注明仓库、完整 commit SHA、原路径和原 git blob SHA；唯一改动是把
   `from bci_decoder_api` 改为包内相对导入，使两个 SDK 版本可以共存（见各目录 `VENDOR.json`）。
   `tests/test_decoders.py` 去掉文件头、还原 import 行后核对 blob SHA；有本地 SDK 仓库时再与 `git show` 逐字比较。
-  重新生成：`uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk`。
+  重新生成：`uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool [SDK 目录]`，省略参数时使用 `app.py` 的 `decoder_sdk_repo`。
 - S10、S11、S12、X05 和 X06 的速度模型比较固定使用 Ridge 与 Vel-KF。X05 在记录总览后展示 Velocity / Position、Velocity X / Velocity Y 两页，误差线为按 block 重采样的 95% 区间。
   ECoG-linear 原为 ECoG 频带功率设计，SDK Trainer 不接受 spike 特征，结果不代表 ECoG 表现。
 
@@ -252,10 +271,10 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 
 ```text
 bci_data_analysis_gui/
-├── app.py                         # GUI 入口
+├── app.py                         # GUI 入口 + PATHS（唯一的本机路径设置）
 ├── pyproject.toml / uv.lock / .gitattributes
 ├── bci_data_analysis_gui/
-│   ├── config.py                  # 路径、常量、偏好
+│   ├── config.py                  # 读取 app.py 的 PATHS；常量、偏好
 │   ├── core/                      # XDF 读取、目录扫描、trial 重建、筛选规范、特征、统计、布局、跨天对齐
 │   ├── decoders/                  # 每个 decoder 一个脚本 + vendor/ SDK 快照
 │   ├── sections/
@@ -267,6 +286,7 @@ bci_data_analysis_gui/
 │   ├── worker.py                  # 计算子进程（GUI 与 CLI 共用）
 │   ├── gui/                       # app.py、filter_dialog.py、widgets.py、canvas.py、theme.py
 │   ├── runner.py / cli.py
+├── scripts/                       # 可复用的命令行工具：归档审计、多 session 拆分、Kao HMM 评估
 └── tests/
 ```
 
@@ -291,7 +311,7 @@ uv run --locked python -m bci_data_analysis_gui.cli --section s01 --match 202610
 uv run --locked python -m bci_data_analysis_gui.cli --section x04 --match 20261029 --match 20261030 --recompute
 uv run --locked python -m bci_data_analysis_gui.cli --section s10 --param s10:decoders=ridge,velocity_kf,refit_kf_filter --match 20261029
 uv run --locked python -m bci_data_analysis_gui.cli --section s08 --match 20261102     # 读取 20261102/configs.ini
-uv run --locked pytest -q            # 核心、筛选规范、decoder（含 vendor 完整性）、全部 section 合成数据端到端
+uv run --locked pytest -q            # 核心、筛选规范、decoder（含 vendor 完整性）、全部 section 合成数据端到端，约 7 分钟
 uv run --locked python tests/ui_smoke.py .local/ui   # 需桌面：单日 / 筛选弹窗 / 跨天，经子进程计算并从存储读取
 ```
 
@@ -324,7 +344,7 @@ S13保留原任务block成功率和到靶时间统计。所有BPS使用累计60�
 
 X10「脑控与离线摇杆 BPS / TTT 配置对照」读取所选日期范围内的正式编号 run，包含只有 CSV 的日期，默认排除 1116。单独运行 X10 时，蓝色圆点为脑控，橙色方点为离线摇杆，Grid 与 CO8 分开比较。BPS 使用 60 秒有效尝试时间窗口，单独运行 X10 时按秒取样，一键报告时逐 trial 结束取样，并按采样方式缓存。TTT 对成功 trial 仅计一次。
 
-一键报告的 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs` 包含全 run 图、按日聚合图、逐 run 统计 Excel 和配置对比。同级 `summary_by_day` 逐个展示当日所有在线脑控与离线摇杆 run。三类图均使用箱线图。箱体为 Q1–Q3，箱内线为中位数，须延伸到距箱体边界 1.5×IQR 内最远的观测值。星标及数值对应最高 BPS 窗口。蓝色为脑控，橙色为离线摇杆。按日聚合图将摇杆放左、脑控放右，按任务范式和控制方式直接汇集各 run 的 BPS 窗口和成功 trial 的 TTT。滚动窗口在各 run 内计算。Grid 与 CO8 在全 run 图共用横轴，CO8 采用 Neuralink-style BPS，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出，支持 `AITBCI_ARTIFACT_NODE` / `AITBCI_ARTIFACT_MODULES` 路径覆盖。
+一键报告的 `11_脑控与离线摇杆_BPS_TTT/summary_all_runs` 包含全 run 图、按日聚合图、逐 run 统计 Excel 和配置对比。同级 `summary_by_day` 逐个展示当日所有在线脑控与离线摇杆 run。三类图均使用箱线图。箱体为 Q1–Q3，箱内线为中位数，须延伸到距箱体边界 1.5×IQR 内最远的观测值。星标及数值对应最高 BPS 窗口。蓝色为脑控，橙色为离线摇杆。按日聚合图将摇杆放左、脑控放右，按任务范式和控制方式直接汇集各 run 的 BPS 窗口和成功 trial 的 TTT。滚动窗口在各 run 内计算。Grid 与 CO8 在全 run 图共用横轴，CO8 采用 Neuralink-style BPS，Wolpaw 和 Fitts 保留在统计表。Excel 由 Codex bundled Artifact Tool 导出；Node 位置可在 `app.py` 的 `artifact_node` / `artifact_node_modules` 中指定。
 
 第 05、06、09、10、11 节有相应数据时固定追加三种箱线补图，分别为仅 0.01 s dwell、排除已开启目标速度辅助的脑控、两项同时应用。辅助筛选保留摇杆样本和邻近目标，并保留辅助开关未知的脑控样本。第 05、06、09、10 节分别输出逐 run 汇总，第 11 节同时输出全 run、逐日逐 run 和按日聚合。补图记录在报告清单和第 11 节索引中。报告图优先紧凑排版，保持子图行数和字号，在文字不发生新重叠时降低图高和子图间距。固定比例示意图和高密度电极图保留必要的布局空间。
 

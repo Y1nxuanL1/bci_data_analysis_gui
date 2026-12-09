@@ -1,39 +1,60 @@
 """Paths, fixed acquisition constants and user preference storage."""
 from __future__ import annotations
 
+import importlib.util
 import json
-import os
 from pathlib import Path
 
 TOOL_ROOT = Path(__file__).resolve().parents[1]
-LOCAL_DIR = TOOL_ROOT / '.local'
+APP_FILE = TOOL_ROOT / 'app.py'
+
+
+def _load_paths(app_file=APP_FILE) -> dict:
+    """PATHS from the top-level app.py: the only place for machine-specific paths."""
+    spec = importlib.util.spec_from_file_location('_bci_data_analysis_gui_app_paths', app_file)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return dict(module.PATHS)
+
+
+PATHS = _load_paths()
+
+
+def _path(value, default: Path) -> Path:
+    return Path(value).expanduser() if value else default
+
+
+LOCAL_DIR = _path(PATHS.get('local_dir'), TOOL_ROOT / '.local')
 PREFERENCES_PATH = LOCAL_DIR / 'preferences.json'
 EXPORT_DIR = LOCAL_DIR / 'exports'
-
-# Overridable via preferences or the environment; never required to exist.
-LOCAL_DATA_ROOT = Path('D:/AitBCI/data/keaiduo')
+DATA_ROOT_CANDIDATES = tuple(Path(p) for p in PATHS['data_root_candidates'])
+LEGACY_DATA_ROOTS = {Path(old): Path(new) for old, new in PATHS.get('legacy_data_roots', {}).items()}
 
 
 def resolve_local_data_path(value) -> Path:
     path = Path(value)
-    for subject in ('keaiduo', 'hanhuo'):
-        previous = Path(f'D:/AitBCI/{subject}')
-        current = Path(f'D:/AitBCI/data/{subject}')
+    for previous, current in LEGACY_DATA_ROOTS.items():
         if path.is_absolute() and path.is_relative_to(previous) and current.is_dir():
             return current / path.relative_to(previous)
     return path
 
 
+# Never required to exist: the first candidate is shown when none is present.
 DEFAULT_DATA_ROOT = resolve_local_data_path(
-    os.environ.get('DAGUI_DATA_ROOT') or (LOCAL_DATA_ROOT if LOCAL_DATA_ROOT.is_dir() else 'E:/AitBCI/data/keaiduo')
-)
-BASE_LAYOUT_XLSX = DEFAULT_DATA_ROOT / 'channel_layout' / '天枢3.0_ChannelMap.xlsx'
-_DATED_LAYOUTS = sorted(BASE_LAYOUT_XLSX.parent.glob('天枢3.0_ChannelMap[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].xlsx'))
-DEFAULT_LAYOUT_XLSX = DEFAULT_DATA_ROOT / 'channel_layout' / 'TS3.0_ChannelMap_Final.xlsx'
-LEGACY_DEPTH_CSV = DEFAULT_DATA_ROOT / 'channel_layout' / '20260917_kad_channel_depth_TS-3.0.csv'
-DEFAULT_DEPTH_CSV = DEFAULT_DATA_ROOT / 'channel_layout' / '20260917_kad_channel_depth_TS-3.0_corrected.csv'
-LEGACY_LAYOUT_XLSX = DEFAULT_DATA_ROOT / 'channel_layout' / 'TS-3.0 ChannelMap-4code.xlsx'
-BGA_SHANK_PROJECTION = DEFAULT_DATA_ROOT / 'channel_layout' / 'BGA_shank_projection.png'
+    next((p for p in DATA_ROOT_CANDIDATES if p.is_dir()), DATA_ROOT_CANDIDATES[0]))
+CHANNEL_LAYOUT_DIR = _path(PATHS.get('channel_layout_dir'), DEFAULT_DATA_ROOT / 'channel_layout')
+DEFAULT_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / PATHS['layout_xlsx']
+DEFAULT_DEPTH_CSV = CHANNEL_LAYOUT_DIR / PATHS['depth_csv']
+BGA_SHANK_PROJECTION = CHANNEL_LAYOUT_DIR / PATHS['bga_shank_projection']
+# Earlier built-in defaults, recognised by name so saved preferences upgrade to the current files.
+BASE_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / '天枢3.0_ChannelMap.xlsx'
+_DATED_LAYOUTS = sorted(CHANNEL_LAYOUT_DIR.glob('天枢3.0_ChannelMap[0-9][0-9][0-9][0-9][0-9][0-9][0-9][0-9].xlsx'))
+LEGACY_DEPTH_CSV = CHANNEL_LAYOUT_DIR / '20260917_kad_channel_depth_TS-3.0.csv'
+LEGACY_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / 'TS-3.0 ChannelMap-4code.xlsx'
+DECODER_SDK_REPO = _path(PATHS.get('decoder_sdk_repo'), TOOL_ROOT.parent / 'bci-decoder-sdk')
+ARTIFACT_NODE = PATHS.get('artifact_node')
+ARTIFACT_NODE_MODULES = PATHS.get('artifact_node_modules')
+OUTPUT_PARENT = PATHS.get('output_parent')
 OUTPUT_DIR_NAME = 'data_analysis_gui_output'
 
 
@@ -43,11 +64,14 @@ def default_output_root(data_root) -> Path:
     The nearest ancestor named `data` is replaced by a sibling `data_analysis_gui_output`, keeping the
     rest of the path: E:/AitBCI/data/keaiduo -> E:/AitBCI/data_analysis_gui_output/keaiduo. Without a
     `data` folder in the path the result folder sits next to the data folder:
-    D:/rec/keaiduo -> D:/rec/data_analysis_gui_output/keaiduo.
+    D:/rec/keaiduo -> D:/rec/data_analysis_gui_output/keaiduo. PATHS['output_parent'] in app.py
+    overrides this with <output_parent>/<data root folder name>.
     """
     path = Path(data_root).expanduser()
     if not path.is_absolute():
         path = path.resolve()
+    if OUTPUT_PARENT:
+        return Path(OUTPUT_PARENT).expanduser() / path.name
     parts = path.parts
     for i in range(len(parts) - 1, 0, -1):
         if parts[i].lower() == 'data':

@@ -325,14 +325,15 @@ def daily_figure(daily):
 
 def export_workbook(payload,path,*,previews=True):
     """Use the desktop's bundled Artifact Tool; never install dependencies in this repo."""
-    node=os.environ.get('AITBCI_ARTIFACT_NODE'); modules=os.environ.get('AITBCI_ARTIFACT_MODULES')
+    from . import config as C
+    node=C.ARTIFACT_NODE; modules=C.ARTIFACT_NODE_MODULES
     if not node:
         candidates=sorted(Path('C:/Program Files/WindowsApps').glob('OpenAI.CodexPrimaryRuntime.*/dependencies/node/bin/node.exe'),reverse=True)
         if not candidates:
             found=subprocess.run(['powershell','-NoProfile','-Command',"Get-AppxPackage '*CodexPrimaryRuntime*' | Select-Object -ExpandProperty InstallLocation"],capture_output=True,text=True)
             candidates=[Path(p.strip())/'dependencies/node/bin/node.exe' for p in found.stdout.splitlines() if p.strip()]
             candidates=sorted((p for p in candidates if p.is_file()),reverse=True)
-        if not candidates:raise RuntimeError('未找到 Codex bundled Node；设置 AITBCI_ARTIFACT_NODE / AITBCI_ARTIFACT_MODULES')
+        if not candidates:raise RuntimeError('未找到 Codex bundled Node；在 app.py 的 PATHS 中设置 artifact_node / artifact_node_modules')
         node=str(candidates[0])
     modules=modules or str(Path(node).parent.parent/'node_modules')
     with tempfile.TemporaryDirectory(prefix='bci-config-excel-') as tmp:

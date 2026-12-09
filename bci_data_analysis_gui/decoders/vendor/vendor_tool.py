@@ -14,7 +14,9 @@ SHA. `VENDOR.json` records the same plus the pip spec.
 
 Re-create (reads the local checkout with `git show`; never touches its worktree):
 
-    uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool E:/AitBCI/bci-decoder-sdk
+    uv run --locked python -m bci_data_analysis_gui.decoders.vendor.vendor_tool [<bci-decoder-sdk checkout>]
+
+Without an argument the checkout is PATHS['decoder_sdk_repo'] in app.py.
 """
 from __future__ import annotations
 
@@ -151,4 +153,5 @@ def vendor(repo: str):
 
 
 if __name__ == '__main__':
-    vendor(sys.argv[1] if len(sys.argv) > 1 else 'E:/AitBCI/bci-decoder-sdk')
+    from ...config import DECODER_SDK_REPO
+    vendor(sys.argv[1] if len(sys.argv) > 1 else DECODER_SDK_REPO)
