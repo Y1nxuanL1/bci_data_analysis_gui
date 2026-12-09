@@ -1,4 +1,9 @@
-# 数据分析 GUI（data-analysis-gui）
+# 数据分析 GUI（bci_data_analysis_gui）
+
+> 本仓库是独立维护的版本：原先位于 [sillybun/bci_tools](https://github.com/sillybun/bci_tools)
+> 及其 fork [Y1nxuanL1/bci_tools](https://github.com/Y1nxuanL1/bci_tools) 的 `tools/data-analysis-gui` 目录，
+> 已连同全部提交历史（`git subtree split`）迁出到 [Y1nxuanL1/bci_data_analysis_gui](https://github.com/Y1nxuanL1/bci_data_analysis_gui)。
+> bci_tools 中的旧版本不再维护。
 
 猕猴 512 通道量化事件计数 + CursorTasks 行为 XDF 的单日 / 跨天分析工作台。融合了
 `macaque_data_analysis`（GUI 风格、进度条、缓存优先的计算与存储、物理布局、在线/离线对比、Grid 方向定义）
@@ -7,7 +12,7 @@
 
 ## 启动
 
-在 BCI Tools 启动台选择「数据处理 → 数据分析 GUI」，或在本目录运行：
+在仓库根目录运行：
 
 ```bash
 uv sync --locked
@@ -41,16 +46,16 @@ S14 第七张图为有效通道深度分布：整段加载的 run 中任意一�
 
 ## 多台电脑同步
 
-本工具的共享分支是 [`origin/data-analysis-gui`](https://github.com/sillybun/bci_tools/tree/data-analysis-gui)。在本工具目录运行 Git 命令即可。各台电脑可以使用不同的盘符和数据目录。
+本工具的仓库是 [Y1nxuanL1/bci_data_analysis_gui](https://github.com/Y1nxuanL1/bci_data_analysis_gui)，共享分支是 `origin/main`。在仓库根目录运行 Git 命令即可。各台电脑可以使用不同的盘符和数据目录。
 
 ### 开工和更新
 
-首次配置时执行 `git clone --branch data-analysis-gui https://github.com/sillybun/bci_tools.git`，然后进入 `bci_tools/tools/data-analysis-gui`。已有仓库先确认 `git remote -v` 和 `git status --short --branch`。共享分支的工作区干净时执行：
+首次配置时执行 `git clone https://github.com/Y1nxuanL1/bci_data_analysis_gui.git`，然后进入 `bci_data_analysis_gui`。已有仓库先确认 `git remote -v` 和 `git status --short --branch`。仍在使用旧的 `bci_tools/tools/data-analysis-gui` 目录的电脑，改为重新 clone 本仓库；旧目录不再更新。共享分支的工作区干净时执行：
 
 ```powershell
-git switch data-analysis-gui
+git switch main
 git fetch origin
-git merge --ff-only origin/data-analysis-gui
+git merge --ff-only origin/main
 git rev-parse HEAD
 uv sync --locked
 ```
@@ -59,10 +64,10 @@ uv sync --locked
 
 ### 开发、提交和发布
 
-1. 从更新后的 `data-analysis-gui` 创建 `codex/<任务名>` 分支。可以并行开发不同任务。同一任务在另一台电脑继续时，从远端检出原任务分支。
+1. 从更新后的 `main` 创建 `codex/<任务名>` 分支。可以并行开发不同任务。同一任务在另一台电脑继续时，从远端检出原任务分支。
 2. 小改动先留在本机工作区，积攒成一批可以一起说明和验证的改动。涉及启动方式、默认参数、布局、输出或兼容性时，把 README 和实现放在同一批。
 3. 运行相关测试或最小复现，向用户说明待提交的范围、验证结果和拟推送的分支。**所有电脑上的 Codex 都要先取得用户对本批次的明确确认，再执行 `git commit` 或 `git push`。** 一次确认可以同时覆盖两项操作，按用户确认的范围执行。
-4. 获得确认后逐路径暂存本批次文件，用 `git diff --cached --check` 和 `git diff --cached` 核对范围，再用 `feat:`、`fix:` 或 `docs:` 等前缀提交。获准发布时用 `git push -u origin HEAD` 推送任务分支。涉及多人并行开发或功能改动时，通过 PR 合入 `data-analysis-gui`。获准直接发布到共享分支时，先确认远端可快进。发布后用 `git ls-remote origin refs/heads/<分支>` 核对提交。
+4. 获得确认后逐路径暂存本批次文件，用 `git diff --cached --check` 和 `git diff --cached` 核对范围，再用 `feat:`、`fix:` 或 `docs:` 等前缀提交。获准发布时用 `git push -u origin HEAD` 推送任务分支。涉及多人并行开发或功能改动时，通过 PR 合入 `main`。获准直接发布到共享分支时，先确认远端可快进。发布后用 `git ls-remote origin refs/heads/<分支>` 核对提交。
 
 Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本。原始 XDF、实验配置与日志、结果与缓存、`.venv` 和 `.local/preferences.json` 通过各自的数据存储或本机环境管理。独立分发的布局表和深度表用文件名及 SHA-256 对齐，例如 `Get-FileHash -Algorithm SHA256 <本机文件路径>`。交接报告时记录数据范围、运行参数、布局文件名及哈希、代码提交，并提供接收方可访问的数据或结果位置。
 
@@ -73,8 +78,8 @@ Git 跟踪代码、锁文件、文档和获准纳入项目的小型测试样本�
 在目标电脑打开本工具目录对应的 Codex 聊天，把尖括号替换为交接信息后发送：
 
 ```text
-请同步 bci_tools 的 data-analysis-gui 工具。
-远端 https://github.com/sillybun/bci_tools.git
+请同步 bci_data_analysis_gui 仓库。
+远端 https://github.com/Y1nxuanL1/bci_data_analysis_gui.git
 目标分支 <分支名>，交接提交 <SHA>
 同步后继续 <具体任务或仅同步验证>
 数据和配置 <本机数据位置、依赖文件名及 SHA-256>
@@ -246,7 +251,7 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 ## 代码结构
 
 ```text
-data-analysis-gui/
+bci_data_analysis_gui/
 ├── app.py                         # GUI 入口
 ├── tool.toml / pyproject.toml / uv.lock
 ├── data_analysis_gui/

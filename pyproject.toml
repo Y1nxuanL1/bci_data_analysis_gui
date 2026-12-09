@@ -1,5 +1,5 @@
 [project]
-name = "bci-data-analysis-gui"
+name = "bci_data_analysis_gui"
 version = "0.1.0"
 description = "Single-day and cross-day neural/behavior data analysis workbench for 512-channel spike-count XDF recordings."
 requires-python = ">=3.11.15,<3.12"

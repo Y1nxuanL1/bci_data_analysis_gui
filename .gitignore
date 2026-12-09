@@ -1,3 +1,24 @@
+# Local state, results and caches
 .local/
 output/
 /outputs/
+
+# Local environments and Python caches (previously inherited from bci_tools)
+.venv/
+venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+
+# Build output
+build/
+dist/
+*.egg-info/
+
+# Local credentials, IDE and desktop metadata
+.env
+.env.local
+.idea/
+.DS_Store
+Thumbs.db
