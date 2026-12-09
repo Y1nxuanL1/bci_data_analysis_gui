@@ -21,7 +21,10 @@ class ControlComparison(Section):
         folders=discover([s.recording.path for s in ctx.sessions])
         if not folders:return SectionResult(notes=['未找到所选日期范围的正式编号 run。'])
         pool=RunPool(default_output_root(folders[0].parent.parent)/'report/individual_runs')
-        payload=collect(folders,pool,ctx.progress);result=SectionResult(summary=dict(runs=len(payload['rows'])),tables={'run_statistics':payload['rows']})
+        payload=collect(folders,pool,ctx.progress);rows=payload['rows']
+        summary=dict(runs=len(rows),ok_runs=sum(r['status']=='ok' for r in rows),
+                     bci_runs=sum(r['control']=='BCI' for r in rows),joystick_runs=sum(r['control']=='Joystick' for r in rows))
+        result=SectionResult(summary=summary,tables={'run_statistics':rows})
         for mode in ('grid','centerout'):
             rows=[r for r in payload['rows'] if r['mode']==mode]
             if rows:result.add_figure(mode+' BCI / Joystick',figure(rows,mode,mode+'：脑控与离线摇杆 BPS / TTT'),payload['method'],{'runs':rows})

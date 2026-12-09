@@ -103,7 +103,7 @@ def test_explicit_empty_note_does_not_mislabel_online_recording_as_manual(tmp_pa
     r = catalog.Recording(tmp_path / 'run-002-CO8-online' / 'xdf' / 'r.xdf', 'r.xdf',
         '2026-11-09', 'centerout', True, '002', header_info={'condition_tag': ''}, condition='脑控')
     label = recording_label(r)
-    assert 'manual' not in label and 'no assist' not in label and label.endswith('run002')
+    assert 'manual' not in label and 'no assist' not in label and label.endswith('run-002-CO8-online')
 
 def test_behavior_bundle_supports_new_root_csv_and_task_log(tmp_path):
     from types import SimpleNamespace

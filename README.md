@@ -253,7 +253,7 @@ TDR 主图展示 held-out 平面、描述性角误差、置换检验、折间轴
 ```text
 bci_data_analysis_gui/
 ├── app.py                         # GUI 入口
-├── tool.toml / pyproject.toml / uv.lock
+├── pyproject.toml / uv.lock / .gitattributes
 ├── data_analysis_gui/
 │   ├── config.py                  # 路径、常量、偏好
 │   ├── core/                      # XDF 读取、目录扫描、trial 重建、筛选规范、特征、统计、布局、跨天对齐

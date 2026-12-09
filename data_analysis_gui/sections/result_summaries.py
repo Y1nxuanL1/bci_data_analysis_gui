@@ -115,6 +115,9 @@ def result_sentence(section_id, summary):
     elif section_id == 'x09':
         text = (f'对所选 {n("n_recordings")} 份录制逐通道等权计算 median 和 average，'
                 f'{n("n_channels_observed")} 个通道至少一次传输，{n("n_channels_all_runs")} 个通道全部录制均传输；缺失不补零')
+    elif section_id == 'x10':
+        text = (f'对照 {n("runs")} 个正式 run（脑控 {n("bci_runs")} 个、离线摇杆 {n("joystick_runs")} 个），'
+                f'其中 {n("ok_runs")} 个有可用行为数据；Grid 与 CO8 分开比较 BPS 和成功 trial 到靶时间')
     elif section_id == 'x08':
         text = f'分别汇总在线 CO8 {n("co8_sessions")} 份和在线 Grid {n("grid_sessions")} 份'
     elif section_id == 'x00':

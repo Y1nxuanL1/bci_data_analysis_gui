@@ -163,6 +163,14 @@ def test_single_day(section, synthetic, tmp_path):
 
 @pytest.mark.parametrize('section', CROSS, ids=lambda s: s.id)
 def test_cross_day(section, synthetic, tmp_path):
+    if section.id == 'x10':
+        # x10 reads whole run folders from the archive tree, not the loaded sessions.
+        import dataclasses
+        from test_control_comparison import make_run
+        folders = [make_run(tmp_path / 'archive', f'2026010{i + 1}', i + 1, bci=s.recording.online)
+                   for i, s in enumerate(synthetic)]
+        for session, folder in zip(synthetic, folders):
+            session.recording = dataclasses.replace(session.recording, path=folder / 'xdf' / 'r.xdf')
     ctx = build_context(synthetic, TrialFilter(), {}, section)
     if section.id == 'x09':
         import numpy as np
@@ -171,6 +179,11 @@ def test_cross_day(section, synthetic, tmp_path):
                           position=np.column_stack([ch % 128, ch // 128]))
     result = run_section(section, ctx)
     assert result.figures
+    if section.id == 'x10':
+        assert result.summary['runs'] == result.summary['ok_runs'] == 3
+        assert (result.summary['bci_runs'], result.summary['joystick_runs']) == (1, 2)
+        assert [title for title, _ in result.figures] == ['grid BCI / Joystick']
+        assert 'behavior_config_stat.xlsx' in result.attachments
     if section.id == 'x05':
         assert result.summary['decoders'] == ['ridge', 'velocity_kf']
         assert [title for title, _ in result.figures[1:3]] == [
@@ -210,8 +223,13 @@ def test_online_behavior_keeps_tasks_separate_and_counts_timeouts(monkeypatch):
     co8, = result.tables['co8_sessions']
     grid, = result.tables['grid_sessions']
     assert 'bps' not in co8 and 'bps' not in grid
-    assert result.tables['co8_run_rolling_bps'][0]['neuralink_bps_n'] == 0
-    assert result.tables['grid_run_rolling_bps'][0]['bps_n'] == 0
+    # A whole run shorter than 60 active seconds is one window over its 12 s: bits / T.
+    import math
+    co8_run, = result.tables['co8_run_rolling_bps']
+    grid_run, = result.tables['grid_run_rolling_bps']
+    assert co8_run['neuralink_bps_n'] == grid_run['bps_n'] == 1
+    assert co8_run['neuralink_bps_median'] == pytest.approx(math.log2(7) / 12)
+    assert grid_run['bps_median'] == pytest.approx(3 / 12)
     assert co8['success_pct'] == grid['success_pct'] == 50
     assert co8['rt_median_s'] == grid['rt_median_s'] == 2
 
