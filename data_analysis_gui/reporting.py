@@ -356,6 +356,11 @@ def assemble_report(report, entries, failures, font_percent, send):
                                              'known attempts including timeouts, and successful-trial acquisition '
                                              'time median and IQR. Only selected online Grid sessions.',
                     })
+    if 'included_run_folders' in report:
+        manifest['included_run_folders'] = report['included_run_folders']
+        manifest['run_selection_policy'] = report.get('run_selection_policy', '')
+        for key in ('run_trial_counts', 'minimum_run_trials'):
+            if key in report:manifest[key] = report[key]
     offline = []
     labels = {str(Path(r['path'])): r for r in report['recordings']}
     try:
@@ -425,6 +430,13 @@ def assemble_report(report, entries, failures, font_percent, send):
         if offline:
             send('message', message='生成离线解码汇总图')
             _velocity_figure(offline, font_percent, work / CATEGORIES[3] / ('' if include_runs else 'summary_all_runs'))
+        unavailable={}
+        for item in report.get('skipped', []):
+            if item.get('section') and 'valid_blocks' in item:
+                unavailable.setdefault(item['category'], []).append(item)
+        for category,rows in unavailable.items():
+            destination=work/category/'summary_all_runs';destination.mkdir(parents=True,exist_ok=True)
+            storage.write_csv(destination/'unavailable_analyses.csv',rows,['Data unavailable under the unchanged analysis criteria; runs remain in other eligible sections.'])
         from .report_spatial import render_report_spatial
         manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send,pool=pool)
                                if report['recordings'] else dict(skipped='没有可用 XDF'))

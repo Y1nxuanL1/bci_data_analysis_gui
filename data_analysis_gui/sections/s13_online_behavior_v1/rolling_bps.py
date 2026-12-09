@@ -18,6 +18,9 @@ from . import co8_bps
 WINDOW_SECONDS = 60.0
 STEP_SECONDS = 1.0
 REPORT_SAMPLING = 'trial_end'
+ACQUIRE_SAMPLING = 'target_acquire'
+SAMPLING_ALIASES = {'acquire': ACQUIRE_SAMPLING}
+SAMPLINGS = ('one_second', REPORT_SAMPLING, ACQUIRE_SAMPLING)
 _sampling = ContextVar('rolling_bps_sampling', default='one_second')
 METHOD = (
     'Trailing 60 seconds of accumulated active attempt time, step 1 second. '
@@ -71,12 +74,25 @@ def run_key(recording):
                                                          str(recording.online), recording.run or recording.key))
 
 
-def windows(trials, mode, *, session='', date='', run=''):
+def windows(trials, mode, *, session='', date='', run='', window_seconds=WINDOW_SECONDS,
+            step_seconds=STEP_SECONDS, sampling=None):
     """Trailing active-time windows; short runs use bits/T.
 
     Outcomes contribute only when completed in (left, right]. In-progress attempt
     time contributes to T, never its future outcome. Partial coverage uses bits/T.
+
+    sampling=None follows the active context (1 s grid, or trial ends inside
+    report_sampling()). 'acquire' samples only at successful target acquisitions:
+    long segments from the first acquisition at or after window_seconds; an
+    entire valid run shorter than window_seconds emits every acquisition with its
+    actual elapsed active time.
     """
+    sampling = sampling_mode() if sampling is None else SAMPLING_ALIASES.get(sampling, sampling)
+    if sampling not in SAMPLINGS:
+        raise ValueError(f'Unknown BPS sampling: {sampling!r}')
+    window_seconds, step_seconds = float(window_seconds), float(step_seconds)
+    if not (window_seconds > 0 and step_seconds > 0):
+        raise ValueError('window_seconds and step_seconds must be positive')
     ordered = sorted(trials, key=lambda r: r.get('trial', 0))
     known = {'acquired', 'timeout', 'miss', 'incorrect', 'wrong_target'}
     segments, segment = [], []
@@ -95,21 +111,25 @@ def windows(trials, mode, *, session='', date='', run=''):
         previous = index
     if segment:segments.append(segment)
     rows = []
-    trial_sampled = sampling_mode() == REPORT_SAMPLING
-    short_run = len(segments) == 1 and len(segments[0]) == len(ordered) and active_elapsed < WINDOW_SECONDS-1e-9
+    acquire_sampled = sampling == ACQUIRE_SAMPLING
+    trial_sampled = sampling == REPORT_SAMPLING or acquire_sampled
+    short_run = len(segments) == 1 and len(segments[0]) == len(ordered) and active_elapsed < window_seconds-1e-9
     for segment_id, segment in enumerate(segments):
         origin, stop = segment[0][1], segment[-1][2]
         length = stop-origin
         starts = np.array([r[1] for r in segment]);stops = np.array([r[2] for r in segment])
-        if length < WINDOW_SECONDS-1e-9:
+        acquired = np.array([r[0]['outcome'] == 'acquired' for r in segment])
+        if length < window_seconds-1e-9:
             if not short_run:continue
-            ends = [stop]
+            ends = stops[acquired] if acquire_sampled else [stop]
+        elif acquire_sampled:
+            ends = stops[acquired & (stops - origin >= window_seconds-1e-9)]
         elif trial_sampled:
-            ends = stops[stops - origin >= WINDOW_SECONDS-1e-9]
+            ends = stops[stops - origin >= window_seconds-1e-9]
         else:
-            ends = origin + np.arange(WINDOW_SECONDS, length+1e-9, STEP_SECONDS)
+            ends = origin + np.arange(window_seconds, length+1e-9, step_seconds)
         for right in ends:
-            cut = max(origin, right-WINDOW_SECONDS);seconds = right-cut
+            cut = max(origin, right-window_seconds);seconds = right-cut
             a = int(np.searchsorted(stops, cut+1e-9, side='right'))
             b = int(np.searchsorted(starts, right-1e-9, side='left'))
             overlapping = segment[a:b]
@@ -135,16 +155,18 @@ def windows(trials, mode, *, session='', date='', run=''):
             else:values['bps'] = values['fitts_bps']
             rows.append(dict(session=session, date=date, run_key=run or session,
                 trial_start=overlapping[0][3], trial_end=overlapping[-1][3], window_trials=len(completed),
-                window_attempts=len(overlapping),window_seconds=WINDOW_SECONDS,step_seconds=sampling_step(),
-                sampling=sampling_mode(),
-                effective_window_seconds=seconds,window_ratio=seconds/WINDOW_SECONDS,
-                partial_window=seconds<WINDOW_SECONDS-1e-9,
-                terminal_fractional_step=(not trial_sampled and
-                    not math.isclose(right-origin, round(right-origin), abs_tol=1e-9)),
+                window_attempts=len(overlapping),window_seconds=window_seconds,
+                step_seconds=None if trial_sampled else step_seconds,
+                sampling=sampling,
+                effective_window_seconds=seconds,window_ratio=seconds/window_seconds,
+                partial_window=seconds<window_seconds-1e-9,
+                terminal_fractional_step=(not trial_sampled and not math.isclose(
+                    (right-origin)/step_seconds, round((right-origin)/step_seconds), abs_tol=1e-9)),
                 window_start_active_s=cut,window_end_active_s=right,segment_id=segment_id,
                 partial_first_trial=overlapping[0][1]<cut-1e-9,
                 partial_last_trial=overlapping[-1][2]>right+1e-9,
-                fitts_fully_contained_trials=len(fully_contained),valid_active_time=True,invalid_reason='',**values))
+                fitts_fully_contained_trials=len(fully_contained),valid_active_time=True,invalid_reason='',
+                **(dict(trigger_trial=overlapping[-1][3]) if acquire_sampled else {}),**values))
     return rows
 
 

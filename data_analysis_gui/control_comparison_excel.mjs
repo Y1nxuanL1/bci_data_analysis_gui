@@ -44,7 +44,7 @@ all.getRange(`A1:A${fields.length+1}`).format.columnWidth=72;
 all.getRange(`D1:${col(src.full_config.length+3)}1`).format.rowHeight=75;
 const notes=table('方法与来源',[
  ['项目','说明'],
- ['范围',`${src.rows[0].date} 至 ${latest}；排除 1116；仅正式编号 run，CSV 独立于 XDF 是否可用。`],
+ ['范围',`${src.rows[0].date} 至 ${latest}；排除 1116；${src.selection_policy||'正式编号 run，CSV 独立于 XDF 是否可用。'}`],
  ['对应关系','图的 #编号 = 逐run统计的图编号；配置对应键 = 日期|任务|run；完整配置表保留所有相同字段。'],
  ['颜色','蓝色圆点：脑控 BCI；橙色方点：离线摇杆 Joystick；灰色：配置或行为数据缺失。'],
  ['BPS',src.method],

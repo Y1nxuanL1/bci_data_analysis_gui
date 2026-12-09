@@ -35,6 +35,19 @@ def test_daily_selection_reports_unavailable_only_after_checking_all_runs(tmp_pa
     assert info['status']=='no_xdf' and np.isnan(values).all() and len(skipped)==2
 
 
+def test_daily_selection_respects_explicit_run_scope(tmp_path,monkeypatch):
+    from data_analysis_gui import report_bga
+    first=tmp_path/'run-001-Grid-offline';second=tmp_path/'run-002-Grid-offline'
+    for folder in (first,second):folder.mkdir();(folder/'data.xdf').write_bytes(b'xdf')
+    calls=[]
+    def status(folder):
+        calls.append(folder)
+        return np.zeros(1024),dict(status='ok')
+    monkeypatch.setattr(report_bga,'first_run_status',status)
+    selected,*_=first_usable_run(tmp_path,allowed_folders=[second])
+    assert selected==second and calls==[second]
+
+
 def test_spike_only_run_uses_explicit_channel_identity_and_zero_is_observed(tmp_path,monkeypatch):
     from data_analysis_gui import report_bga
     path=tmp_path/'spikes.xdf';path.write_bytes(b'spike-only')
@@ -61,8 +74,8 @@ def test_reference_style_uses_solid_shank_colors_and_preserves_typography():
     assert np.allclose(colors[3],to_rgba(SHANK_COLORS[3]))
     assert np.allclose(colors[4],to_rgba('#BFC4CA'))
     assert len(points.get_edgecolors())==0
-    assert fig._suptitle.get_text()=='Tianshu 3.0 - BGA Package - Run 006'
-    assert fig._suptitle.get_fontsize()==24
+    assert fig._suptitle.get_text()=='Tianshu 3.0 - BGA Package · run-006-Grid-offline'
+    assert fig._suptitle.get_fontsize()==18
     assert fig.axes[0].xaxis.label.get_fontsize()==20
     assert fig.axes[0].texts[0].get_fontsize()==5.8
     assert [t.get_text() for t in fig.legends[0].get_texts()][-2:]==['All codes = 0 (1)','Not transmitted (1020)']

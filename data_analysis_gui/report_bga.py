@@ -17,8 +17,11 @@ def first_run(day):
     return min(candidates,key=lambda p:(int(RUN_PREFIX.match(p.name)['number']),RUN_PREFIX.match(p.name)['part'] or '',p.name)) if candidates else None
 
 
-def first_usable_run(day,pool=None,*,allowed=None):
-    """Skip missing/broken recordings, retaining actual run identity and cache reuse."""
+def first_usable_run(day,pool=None,*,allowed_folders=None):
+    """Skip missing/broken recordings, retaining actual run identity and cache reuse.
+
+    allowed_folders=None considers every run folder; otherwise only the given run folders."""
+    allowed=None if allowed_folders is None else {Path(p).resolve() for p in allowed_folders}
     candidates=sorted((p for p in Path(day).iterdir() if p.is_dir() and RUN_PREFIX.match(p.name)
                        and (allowed is None or p.resolve() in allowed)),
         key=lambda p:(int(RUN_PREFIX.match(p.name)['number']),RUN_PREFIX.match(p.name)['part'] or '',p.name))
@@ -113,14 +116,14 @@ def render_daily_bga(work,report,font_percent=100,send=lambda *a,**k:None,*,pool
     paths=[r['path'] for r in report.get('recordings',report.get('selection',[]))]
     allowed = None
     if report.get('run_filter') is not None:
-        allowed = {folder.resolve() for p in paths if (folder := run_folder(Path(p))) is not None}
+        allowed = {folder for p in paths if (folder := run_folder(Path(p))) is not None}
     paths+=report.get('offline_behavior_folders',[])+report.get('online_behavior_folders',[])
     paths += [r['folder'] for key in ('offline_behavior','online_behavior') for r in report.get(key,{}).get('runs',[])]
     days={day_folder(Path(p)) for p in paths};days={p for p in days if p and p.name.replace('-','') not in excluded}
     out=Path(work)/'02_通道稳定性分析'/'BGA_daily_first_run';out.mkdir(parents=True,exist_ok=True)
     result=dict(layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),style_reference=str(C.BGA_SHANK_PROJECTION.parent/'bga_shanks/BGA_20261111_run006_status.png'),color_policy='Any nonzero code: solid Shank color; observed all-zero: black; untransmitted: #BFC4CA. No colored outlines.',policy='First run in run-ID order with usable XDF spike data in each selected day. Skip runs without XDF or readable spike data; record selected run and skipped candidates. Entire received spike stream, independent of task-marker availability.',excluded_dates=sorted(excluded),days=[])
     for day in sorted(days):
-        folder,values,info,data_folder,skipped=first_usable_run(day,pool,allowed=allowed)
+        folder,values,info,data_folder,skipped=first_usable_run(day,pool,allowed_folders=allowed)
         if pool:from .report_run_pool import dependencies
         date=day.name;run=folder.name if folder else 'No run folder'
         if folder and (match := RUN_PREFIX.match(folder.name)):
