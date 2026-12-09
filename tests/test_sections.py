@@ -182,7 +182,7 @@ def test_cross_day(section, synthetic, tmp_path):
     if section.id == 'x10':
         assert result.summary['runs'] == result.summary['ok_runs'] == 3
         assert (result.summary['bci_runs'], result.summary['joystick_runs']) == (1, 2)
-        assert [title for title, _ in result.figures] == ['grid BCI / Joystick']
+        assert [title for title, _ in result.figures] == ['Grid BCI vs Joystick BPS and TTT']
         assert 'behavior_config_stat.xlsx' in result.attachments
     if section.id == 'x05':
         assert result.summary['decoders'] == ['ridge', 'velocity_kf']

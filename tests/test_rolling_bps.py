@@ -246,3 +246,51 @@ def test_short_run_ratio_and_long_run_strict_grid():
     assert not rows[0]['partial_window']
     # Unknown timing/identity gaps never become ratio windows in a longer run.
     assert rolling_bps.windows(trials([20,math.nan,20]),'grid')==[]
+
+
+def test_window_options_reject_unknown_sampling_and_nonpositive_lengths():
+    rows = trials([10] * 7)
+    with pytest.raises(ValueError, match='sampling'):
+        rolling_bps.windows(rows, 'grid', sampling='every_frame')
+    for options in (dict(window_seconds=0), dict(window_seconds=-30), dict(step_seconds=0)):
+        with pytest.raises(ValueError, match='positive'):
+            rolling_bps.windows(rows, 'grid', **options)
+
+
+def test_acquire_alias_and_explicit_sampling_override_the_report_context():
+    rows = trials([10] * 7)
+    rows[3]['outcome'] = 'timeout'
+    alias = rolling_bps.windows(rows, 'grid', sampling='acquire')
+    assert alias == rolling_bps.windows(rows, 'grid', sampling=rolling_bps.ACQUIRE_SAMPLING)
+    assert {r['sampling'] for r in alias} == {'target_acquire'}
+    with rolling_bps.report_sampling():
+        # Explicit sampling wins over the report context; the context still applies otherwise.
+        assert rolling_bps.windows(rows, 'grid', sampling='acquire') == alias
+        assert {r['sampling'] for r in rolling_bps.windows(rows, 'grid')} == {'trial_end'}
+    # Endpoints are successful acquisitions only (trial 4 timed out at 40 s).
+    assert [r['trigger_trial'] for r in alias] == [6, 7]
+    assert [r['window_end_active_s'] for r in alias] == [60, 70]
+    assert all(not r['terminal_fractional_step'] for r in alias)
+
+
+def test_acquire_sampling_co8_counts_timeout_time_and_keeps_selection_metrics():
+    rows = trials([15] * 5)
+    rows[1]['outcome'] = 'timeout'
+    result = rolling_bps.windows(rows, 'centerout', sampling='acquire')
+    assert [r['trigger_trial'] for r in result] == [4, 5]
+    first = result[0]
+    # Window (0, 60]: three successes, one timeout, all 60 s of attempt time.
+    assert first['successes'] == 3 and first['timeouts'] == 1
+    assert first['neuralink_bps'] == pytest.approx(3 * math.log2(7) / 60)
+    assert first['effective_window_seconds'] == 60 and not first['partial_window']
+
+
+def test_custom_window_length_scales_short_run_rule_and_ratio():
+    rows = trials([10] * 4)
+    # 40 active seconds: a full run for a 30 s window, a short run for the 60 s default.
+    thirty = rolling_bps.windows(rows, 'grid', window_seconds=30)
+    assert [r['window_end_active_s'] for r in thirty] == list(range(30, 41))
+    assert all(r['window_ratio'] == 1 and not r['partial_window'] for r in thirty)
+    short, = rolling_bps.windows(rows, 'grid')
+    assert short['window_ratio'] == pytest.approx(40 / 60) and short['partial_window']
+    assert short['bps'] == pytest.approx(4 * 3 / 40)

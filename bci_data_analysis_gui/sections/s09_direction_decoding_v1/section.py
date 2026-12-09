@@ -294,7 +294,7 @@ class DirectionDecoding(Section):
         ax.axvline(12.5, color='#c76d4b', ls='--', lw=1, label='chance 12.5%')
         ax.set_xlabel('Balanced accuracy / %')
         ax.set_ylabel('permutations')
-        ax.set_title(f'Within-block permutation null · p = {r["p"]:.3g}' if len(r['null']) else 'No permutation null')
+        ax.set_title(f'Within-block permutation null\np = {r["p"]:.3g}' if len(r['null']) else 'No permutation null')
         ax.legend(frameon=False, fontsize=6.5)
 
         ax = fig.add_subplot(grid[0, 2])
@@ -309,7 +309,7 @@ class DirectionDecoding(Section):
         ax.set_xticks(xs, [f'F{f["fold"] + 1}\nb{f["blocks"]}\nn={f["n_test"]}' for f in folds], fontsize=6)
         ax.set_ylim(0, 100)
         ax.set_ylabel('Balanced accuracy / %')
-        ax.set_title('Per-fold accuracy (chronological folds)')
+        ax.set_title('Per-fold accuracy\n(chronological folds)')
         ax.legend(frameon=False, fontsize=6.5, loc='upper right')
 
         ax = fig.add_subplot(grid[1, :2])

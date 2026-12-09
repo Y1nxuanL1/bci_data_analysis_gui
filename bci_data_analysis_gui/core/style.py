@@ -18,11 +18,13 @@ GREY, INK, INK2 = '#b0b7bd', '#1b1b1b', '#55534e'
 MISSING = '#d6d4cf'
 DEFAULT_FONT_PERCENT = 100  # Legacy request field; exports use fixed point sizes.
 TITLE_PT, LABEL_PT, TICK_PT = 18, 14, 11
+TITLE_MIN_PT = 14  # subplot titles shrink down to this size only when wrapping is not enough
 FONT_POLICY = 'titles18-labels14-ticks11-v1'
 REPORT_LAYOUT = 'compact-with-text-clearance-v1'
 _report_compact = ContextVar('report_compact_layout', default=False)
 _MISSING_GLYPH = r'Glyph .* missing from (?:the )?(?:current )?font'
 _CJK = re.compile(r'[㐀-鿿豈-﫿]')
+MONOSPACE_FONT = 'DejaVu Sans Mono'  # bundled with matplotlib
 _RUN_ID = re.compile(r'\brun[- ]?\d+', re.IGNORECASE)
 MAX_CODE_COLORS = ('#111111', '#FFD91A', '#FF9400', '#EF2727')   # max code 0..3
 MODEL_COLORS = {'gt': '#2b2b2b', 'ridge': '#2176ae', 'kf': '#e07b39', 'online': '#009e73'}
@@ -57,7 +59,8 @@ def finish_figure(figure, font_percent=DEFAULT_FONT_PERCENT):
     text_artists = figure.findobj(Text)
     for text in text_artists:
         label = text.get_text()
-        if _RUN_ID.search(label):
+        # Multi-line text panels keep their line structure; only run labels are joined.
+        if _RUN_ID.search(label) and not getattr(text, '_text_panel', False):
             text.set_text(' '.join(line.strip() for line in label.splitlines()))
             text.set_wrap(False)
 
@@ -70,7 +73,9 @@ def finish_figure(figure, font_percent=DEFAULT_FONT_PERCENT):
         return
 
     for text in text_artists:
-        text.set_fontfamily(mpl.rcParams['font.family'])
+        family = list(mpl.rcParams['font.family'])
+        # Text panels align columns with spaces: monospace first, CJK-capable fonts as fallback.
+        text.set_fontfamily([MONOSPACE_FONT, *family] if getattr(text, '_text_panel', False) else family)
     for ax in figure.axes:
         for annotation in ax.texts:
             if annotation.get_fontsize() > TICK_PT:
@@ -97,6 +102,7 @@ def finish_figure(figure, font_percent=DEFAULT_FONT_PERCENT):
         if text is not None:
             text.set_fontsize(LABEL_PT)
     _fit_figure_text(figure)
+    _fit_axes_titles(figure)
     figure._font_policy = FONT_POLICY
     if _report_compact.get() and not getattr(figure, '_report_layout_checked', False):
         _compact_report_figure(figure)
@@ -217,6 +223,73 @@ def _fit_figure_text(figure):
                 ax.set_position([p.x0, low+(p.y0-low)*ratio, p.width, p.height*ratio])
 
 
+def _wrap_to_width(text, source, width, renderer):
+    """Greedy word wrap of each source line so the rendered text fits `width` pixels."""
+    def fits(candidate):
+        text.set_text(candidate)
+        return text.get_window_extent(renderer).width <= width
+
+    lines = []
+    for line in source.split('\n'):
+        if '$' in line or fits(line):
+            lines.append(line)
+            continue
+        # Break after spaces, commas and slashes, so number lists such as 45,90,180 also wrap.
+        current = ''
+        for token in re.findall(r'[^\s,/]*[,/]?\s*', line):
+            if not token:
+                continue
+            if current and not fits((current + token).rstrip()):
+                lines.append(current.rstrip())
+                current = token
+            else:
+                current += token
+        lines.append(current.rstrip())
+    return '\n'.join(lines)
+
+
+def _fit_axes_titles(figure):
+    """Keep every subplot title inside its own axes width.
+
+    A title wider than its axes is word-wrapped; if a single word still does not fit, the
+    font shrinks one point at a time from TITLE_PT down to TITLE_MIN_PT. Each call refits
+    from the original title text, so repeated finish_figure calls are idempotent.
+    """
+    owners = [ax for ax in figure.axes if ax.get_visible() and any(
+        t.get_text().strip() for t in (ax.title, ax._left_title, ax._right_title))]
+    if not owners:
+        return
+    try:
+        renderer = figure._get_renderer()
+    except Exception:
+        return
+    engine = figure.get_layout_engine()
+    if engine is not None:
+        # Measure against the final axes widths; the real draw runs the layout again.
+        with warnings.catch_warnings():
+            warnings.simplefilter('ignore')
+            try:
+                engine.execute(figure)
+            except Exception:
+                pass
+    for ax in owners:
+        titles = [t for t in (ax.title, ax._left_title, ax._right_title) if t.get_text().strip()]
+        width = ax.get_window_extent(renderer).width / len(titles) * .98
+        if width <= 0:
+            continue
+        for title in titles:
+            source = getattr(title, '_fit_source', None)
+            if source is None or title.get_text() != getattr(title, '_fit_output', None):
+                source = title.get_text()  # first fit, or the title was changed since
+            for size in range(int(TITLE_PT), TITLE_MIN_PT - 1, -1):
+                title.set_fontsize(size)
+                fitted = _wrap_to_width(title, source, width, renderer)
+                title.set_text(fitted)
+                if title.get_window_extent(renderer).width <= width:
+                    break
+            title._fit_source, title._fit_output = source, title.get_text()
+
+
 def _install_export_style():
     """Cover direct scientific-script exports as well as runner/GUI exports."""
     from matplotlib.figure import Figure
@@ -318,8 +391,10 @@ def signed_log(values, scale=1.0):
 
 def text_panel(ax, lines, fontsize=7.5):
     ax.axis('off')
-    ax.text(0, 1, '\n'.join(lines), va='top', ha='left', fontsize=fontsize, family='monospace',
-            transform=ax.transAxes)
+    text = ax.text(0, 1, '\n'.join(lines), va='top', ha='left', fontsize=fontsize,
+                   family=[MONOSPACE_FONT, *mpl.rcParams['font.family']], transform=ax.transAxes)
+    text._text_panel = True
+    return text
 
 
 apply()

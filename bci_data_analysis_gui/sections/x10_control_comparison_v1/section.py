@@ -27,7 +27,8 @@ class ControlComparison(Section):
         result=SectionResult(summary=summary,tables={'run_statistics':rows})
         for mode in ('grid','centerout'):
             rows=[r for r in payload['rows'] if r['mode']==mode]
-            if rows:result.add_figure(mode+' BCI / Joystick',figure(rows,mode,mode+'：脑控与离线摇杆 BPS / TTT'),payload['method'],{'runs':rows})
+            task={'grid':'Grid','centerout':'CO8'}[mode]
+            if rows:result.add_figure(f'{task} BCI vs Joystick BPS and TTT',figure(rows,mode,f'{task}：脑控与离线摇杆 BPS / TTT'),payload['method'],{'runs':rows})
         def clean(x):
             if isinstance(x,dict):return {k:clean(v) for k,v in x.items()}
             if isinstance(x,list):return [clean(v) for v in x]

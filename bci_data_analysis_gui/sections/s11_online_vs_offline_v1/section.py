@@ -230,7 +230,7 @@ class OnlineVsOffline(Section):
         ax.invert_yaxis()
         ax.axvline(0, color=style.GREY, lw=0.5)
         ax.set_xlim(min(0, np.nanmin([r['r2_xy'] for r in table]) - 0.05), 1.12)
-        ax.set_title('Agreement on matched trial bins (prediction vs reference)', fontsize=8)
+        ax.set_title('Agreement on matched trial bins\n(prediction vs reference)', fontsize=8)
         ax.legend(frameon=False, loc='upper center', bbox_to_anchor=(0.5, -0.04), ncol=2)
 
         ax = fig.add_subplot(grid[0, 1])

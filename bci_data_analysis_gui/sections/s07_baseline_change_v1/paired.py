@@ -35,8 +35,9 @@ def append_paired(ctx, result, groups, directional):
     result.summary['paired_tuning_pages'] = pages
     for page in range(pages):
         order = selected[page*32:(page+1)*32]
-        fig = Figure(figsize=(23,12.5),dpi=100)
-        grid = fig.add_gridspec(4,8,left=.035,right=.992,bottom=.08,top=.88,wspace=.5,hspace=.65)
+        fig = Figure(figsize=(23,17),dpi=100)
+        # Fixed 18/14/11 pt fonts: rows need room for wrapped titles and axis labels.
+        grid = fig.add_gridspec(4,8,left=.035,right=.992,bottom=.07,top=.86,wspace=.55,hspace=1.05)
         rows = []
         for cell in range(32):
             inner = grid[cell//8,cell%8].subgridspec(1,2,width_ratios=[.9,1.3],wspace=.48)

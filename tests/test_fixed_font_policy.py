@@ -84,3 +84,56 @@ def test_chinese_exports_render_and_svg_does_not_require_viewer_font():
             ns = '{http://www.w3.org/2000/svg}'
             assert list(root.iter(ns + 'use'))
             assert not list(root.iter(ns + 'text'))
+
+
+def test_text_panel_keeps_lines_and_monospace_and_constrained_layout_applies():
+    import warnings
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from bci_data_analysis_gui.core import style
+    from bci_data_analysis_gui.sections.base import new_figure
+
+    f = new_figure(13, 8.4)
+    grid = f.add_gridspec(2, 3)
+    for cell in range(5):
+        f.add_subplot(grid[cell // 3, cell % 3]).set_title(f'Panel {cell}')
+    # A run label on the first line used to join the whole panel into one 17-inch line.
+    lines = ['2026-01-01 · CO8 online · run-001', 'trials        91   blocks 12', 'chance        12.5 %']
+    text = style.text_panel(f.add_subplot(grid[1, 2]), lines)
+    finish_figure(f)
+    assert text.get_text().splitlines() == lines
+    assert text.get_fontfamily()[0] == style.MONOSPACE_FONT
+    with warnings.catch_warnings():
+        warnings.filterwarnings('error', 'constrained_layout not applied', UserWarning)
+        FigureCanvasAgg(f).draw()
+
+
+def test_subplot_titles_wrap_then_shrink_to_fit_their_axes_and_stay_idempotent():
+    from itertools import combinations
+    from matplotlib.backends.backend_agg import FigureCanvasAgg
+    from bci_data_analysis_gui.core import style
+    from bci_data_analysis_gui.sections.base import new_figure
+
+    f = new_figure(10, 3)
+    axes = f.subplots(1, 4)
+    short, words, numbers, unbreakable = axes
+    short.set_title('Raw')
+    words.set_title('Channels by maximum code and code distribution (n=512)')
+    numbers.set_title('Time(d): 45,90,180,225,270,315')
+    unbreakable.set_title('Supercalifragilisticexpialidocious_channel_identifier')
+    for _ in range(3):
+        finish_figure(f)  # idempotent: always refit from the original text
+    canvas = FigureCanvasAgg(f)
+    canvas.draw()
+    renderer = canvas.get_renderer()
+    assert short.get_title() == 'Raw' and short.title.get_fontsize() == style.TITLE_PT
+    assert '\n' in words.get_title() and words.get_title().replace('\n', ' ') == words.title._fit_source
+    assert '\n' in numbers.get_title() and numbers.get_title().replace('\n', '') == 'Time(d): 45,90,180,225,270,315'
+    assert unbreakable.title.get_fontsize() == style.TITLE_MIN_PT
+    for ax in (short, words, numbers):
+        assert ax.title.get_window_extent(renderer).width <= ax.get_window_extent(renderer).width
+    # Breakable titles never overlap; a single unbreakable word stops shrinking at TITLE_MIN_PT.
+    boxes = [ax.title.get_window_extent(renderer) for ax in (short, words, numbers)]
+    assert not any(a.overlaps(b) for a, b in combinations(boxes, 2))
+    numbers.set_title('Time(d): none')  # a changed title is fitted from its new text
+    finish_figure(f)
+    assert numbers.get_title() == 'Time(d): none'

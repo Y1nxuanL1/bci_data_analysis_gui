@@ -8,7 +8,7 @@ Grid 和 CO8 独立绘图。BPS 为 60 秒有效尝试时间窗口、1 秒步长
 TTT 只统计成功 trial，每 trial 一次，包含 dwell；中位数与 IQR。不同 Grid、dwell、辅助、模型设置应分组比较。
 未找到独立 CSV 的 run 不复制其他 run 数据。模型字段仅为保存设置，不证明实际更新成功。
 
-## 图 1：grid BCI / Joystick
+## 图 1：Grid BCI vs Joystick BPS and TTT
 
 ### 计算公式
 
@@ -30,7 +30,7 @@ TTT 只统计成功 trial，每 trial 一次，包含 dwell；中位数与 IQR�
 
 - **BPS与TTT**：每个run应有独立的trial数据；缺失的显示n.a.，不能借用其他run。整run不足60秒时只有一个按实际时长折算的窗口，不宜与长run的peak直接比较。滚动窗口相互重叠，IQR描述窗口分布，不是置信区间。
 
-## 图 2：centerout BCI / Joystick
+## 图 2：CO8 BCI vs Joystick BPS and TTT
 
 ### 计算公式
 
