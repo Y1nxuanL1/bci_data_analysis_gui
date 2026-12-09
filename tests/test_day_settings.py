@@ -1,0 +1,84 @@
+"""Daily experiment settings overview (试验设置一览) and its command-line export."""
+import csv
+from datetime import datetime, timedelta
+import json
+import math
+
+from bci_data_analysis_gui.day_settings import COLUMNS, TRIAL_THRESHOLD, day_rows, export_day_settings
+
+DAY = '20261201'
+
+
+def make_run(day, name, *, bci, started, trials, status='complete', blocks=1, xdf=False):
+    folder = day / name
+    folder.mkdir(parents=True)
+    config = {'TASK_INFO': {'TASK_MODE': 'grid'},
+              'GRID_TASK': {'GRID_ROWS': 7, 'GRID_COLS': 7, 'NUM_BLOCKS': blocks, 'PREVIEW_NEXT_TARGET': True},
+              'CONTROL': {'BCI_ENABLED': bci, 'JOYSTICK_ENABLED': not bci, 'POS_SCALE_FACTOR': .042,
+                          'BCI_VELOCITY_SCALE': 2.0},
+              'GENERAL_TIMING': {'DWELL_TIME_SEC': .01},
+              'REALTIME_DECODER': {'ENABLED': bci, 'ACTIVE_MODEL': 'kf', 'ONLINE_UPDATE': {'ENABLED': False}}}
+    (folder / 'task_config.json').write_text(json.dumps(config), encoding='utf-8')
+    start = datetime.strptime(DAY + started, '%Y%m%d%H:%M:%S')
+    (folder / 'session.json').write_text(json.dumps(dict(
+        task_mode='grid', status=status, started_at=start.isoformat(),
+        ended_at=(start + timedelta(seconds=2 * trials)).isoformat())), encoding='utf-8')
+    fields = ['task_mode', 'session_timestamp_iso', 'trial_num_overall', 'block_num', 'outcome',
+              'trial_start_iso', 'acquisition_iso', 'trial_duration_sec']
+    with (folder / 'trials.csv').open('w', newline='', encoding='utf-8') as handle:
+        writer = csv.DictWriter(handle, fieldnames=fields)
+        writer.writeheader()
+        for i in range(trials):
+            t = start + timedelta(seconds=2 * i)
+            writer.writerow(dict(task_mode='grid', session_timestamp_iso=start.isoformat(), trial_num_overall=i + 1,
+                                 block_num=1, outcome='acquired', trial_start_iso=t.isoformat(),
+                                 acquisition_iso=(t + timedelta(seconds=2)).isoformat(), trial_duration_sec=2))
+    if xdf:
+        (folder / 'xdf').mkdir()
+        (folder / 'xdf' / 'rec-001-spike.xdf').write_bytes(b'XDF:')
+    return folder
+
+
+def test_day_rows_list_every_run_in_start_order_with_flags(tmp_path):
+    day = tmp_path / DAY
+    make_run(day, 'run-001-Grid-offline', bci=False, started='10:00:00', trials=60, xdf=True)
+    make_run(day, 'run-002-Grid-online', bci=True, started='09:00:00', trials=10, status='interrupted', blocks=4)
+    rows = day_rows(day)
+    assert [r['实验编号'] for r in rows] == ['2', '1']  # chronological, not folder order
+    online, joystick = rows
+    assert (online['控制方式'], joystick['控制方式']) == ('脑控', '摇杆')
+    assert online['任务'] == joystick['任务'] == 'Grid 7×7'
+    assert online['_flag'] and not joystick['_flag']  # < TRIAL_THRESHOLD trials
+    assert '中断（1/4 block）' in online['备注'] and f'<{TRIAL_THRESHOLD} trial' in online['备注']
+    assert '无神经数据' in online['备注'] and '固定解码器' in online['备注']
+    assert (online['XDF'], joystick['XDF']) == ('无', '有')
+    assert joystick['Trial 成功/总数'] == '60/60' and joystick['成功率'] == '100%'
+    assert math.isfinite(float(joystick['BPS median']))
+    assert (joystick['光标速度'], online['脑控速度']) == ('×3.5', '×2')
+
+
+def test_export_writes_png_and_csv_with_fixed_columns(tmp_path):
+    day = tmp_path / DAY
+    make_run(day, 'run-001-Grid-offline', bci=False, started='10:00:00', trials=60)
+    rows, files = export_day_settings(day, tmp_path / 'out')
+    png, table = files
+    assert png.suffix == '.png' and png.stat().st_size > 0
+    with table.open(encoding='utf-8-sig') as handle:
+        reader = csv.DictReader(handle)
+        assert reader.fieldnames == [*COLUMNS, '数据文件夹']
+        assert [row['实验编号'] for row in reader] == ['1']
+    assert list(COLUMNS[-3:]) == ['开始', '结束', '备注']
+
+
+def test_command_line_resolves_day_names_against_the_data_root(tmp_path, capsys):
+    import importlib.util
+    from pathlib import Path
+
+    make_run(tmp_path / DAY, 'run-001-Grid-offline', bci=False, started='10:00:00', trials=60)
+    path = Path(__file__).resolve().parents[1] / 'scripts' / 'export_day_settings.py'
+    spec = importlib.util.spec_from_file_location('export_day_settings', path)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    module.main([DAY, '--data', str(tmp_path), '--out', str(tmp_path / 'out')])
+    assert (tmp_path / 'out' / f'X00_00_Day_Settings_{DAY}.csv').is_file()
+    assert 'wrote' in capsys.readouterr().out

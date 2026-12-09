@@ -3,6 +3,9 @@
 output/
 /outputs/
 
+# One-off scripts tied to a single report, date or migration; never committed
+/temp_scripts/
+
 # Local environments and Python caches (previously inherited from bci_tools)
 .venv/
 venv/
