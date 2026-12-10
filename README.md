@@ -42,13 +42,16 @@ SHA-256 应为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec
 3. 点 **一键报告**，进度在顶部进度条显示，可随时停止；完成后点 **报告文件夹** 打开结果。
 
 默认只纳入 **Trial 数 ≥ 50** 的 run（优先按行为 CSV 计数）；勾选「取消一键报告的 Trial 数筛选」可关闭此阈值。
-只有行为 CSV、没有 XDF 的 run 只参加行为统计。`11_脑控与离线摇杆_BPS_TTT` 默认不含 20261116。
+只有行为 CSV、没有 XDF 的 run 只参加行为统计。`03_BPS_TTT行为分析` 的脑控与摇杆对照默认不含 20261116。
+默认只导出主图；勾选「导出补充计算图」后，筛选补图（0.01 s dwell、排除辅助脑控）、Shank / BGA 映射、
+每日方向调谐箱线图和任务示意图放在各目录的 `补充计算图/` 子文件夹。
 
 ### 用命令行
 
 ```powershell
 uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-08
 # 其他数据目录 / 输出目录：--data D:/AitBCI/data/hanhuo --output <结果目录>
+# 同时导出补充计算图：--supplementary
 ```
 
 ### 报告内容
@@ -57,18 +60,16 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 
 | 文件夹 | 内容 |
 |---|---|
-| `01_数据及实验范式示意图` | 记录总览、任务示意 |
-| `02_通道稳定性分析` | 通道活跃度、每日第一个 run 的 BGA 芯片图 |
-| `03_通讯稳定性分析` | 丢帧、接收间隔 |
-| `04_离线解码分析` | 离线 CO8 / Grid 的方向与速度解码 |
-| `05_在线脑控行为_CO8`、`06_在线脑控行为_Grid` | 成功率、TTT、60 s 滚动 BPS（按 run 的 median / IQR / peak） |
-| `07_方向调谐_S05`、`08_解码权重_S14` | 电极 / 深度空间图 |
-| `09_离线行为_Grid_BPS_TTT`、`10_离线行为_CO8_BPS_TTT` | 离线摇杆行为 |
-| `11_脑控与离线摇杆_BPS_TTT` | 脑控与摇杆对照图，及逐 run 配置与统计 Excel `behavior_config_stat.xlsx` |
+| `01_数据及实验范式示意图` | 记录总览；最后一天的试验设置一览 `X00_00_Day_Settings_<日期>.png/.csv` |
+| `02_通道稳定性分析` | 通道活跃度、电极图；最后一天首个过 50 trial 且有 XDF 的 run 的 BGA 芯片图 `BGA_<日期>_first_run` 与同一配色的 8 根电极真实位点图 `Shank_<日期>_first_run` |
+| `03_BPS_TTT行为分析` | 脑控与摇杆对照：全 run 图、按日聚合图、每日逐 run 图、配置与统计 Excel `behavior_config_stat.xlsx` |
+| `04_通讯稳定性分析` | 丢帧、接收间隔 |
+| `05_离线解码分析` | 离线 CO8 / Grid 的速度解码与 R² 趋势 |
+| `06_方向调谐_S05`、`07_解码权重_S14` | `mean/`、`median/` 下分 `electrode`、`electrode_7shank`、`depth`、`depth_7shank`；每个文件夹第一张是全部 run 的 `00_all_runs_…`，其后是逐日图。统计 CSV 在分类根目录，逐日 CSV 在 `每日数据/` |
 
 当天没有某类数据（例如没有 CO8）时，这一类会跳过并在 `report.json` 的 `skipped` 中注明。
 `report.json` 记录入选 / 排除的 run（`run_filter`）、数据来源、布局表 SHA-256 和失败项。
-每个 run 的中间结果缓存在 `report/individual_runs/`，再次生成报告时直接复用。
+每个 run 的计算缓存在 `report/individual_runs/计算/<日期>/<run>/`，单 run 的全部图画在 `report/individual_runs/绘图/<日期>/<run>/`（目录结构与报告一致）；再次生成报告时已算过、画过的直接跳过，只补缺失部分。
 
 ### 试验设置一览（按天）
 

@@ -16,6 +16,7 @@ from . import config as C, storage
 from .core.catalog import RUN_PREFIX, recording_date, run_folder
 from .core.crossday import recording_labels, recording_ticks
 from .core.style import DEFAULT_FONT_PERCENT, REPORT_LAYOUT, compact_report_layout, finish_figure
+from .report_layout import CATEGORIES, SPATIAL_CATEGORIES, SUPPLEMENTARY
 from .sections import versions
 from .sections.base import new_figure
 
@@ -23,12 +24,11 @@ from .sections.base import new_figure
 REPORT_ROOT = C.default_output_root(C.DEFAULT_DATA_ROOT) / 'report'
 DEFAULT_REPORT_MIN_TRIALS = 50
 VELOCITY_SUMMARY_TRIAL_THRESHOLD = 50
-CATEGORIES = (
-    '01_数据及实验范式示意图', '02_通道稳定性分析', '03_通讯稳定性分析',
-    '04_离线解码分析', '05_在线脑控行为_CO8', '06_在线脑控行为_Grid',
-)
-
-SPATIAL_CATEGORIES = ('07_方向调谐_S05', '08_解码权重_S14')
+# Main figures per section; everything else is supplementary (include_supplementary).
+MAIN_FIGURES = {
+    'x01': ('Electrode Maps by Session', 'Electrode Maps by Session - default',
+            'Electrode Maps by Session - physical', 'Electrode Activity and Direction Tuning'),
+}
 
 def report_run_group(recording):
     """Count split run folders separately, but not multiple XDFs in one run."""
@@ -154,7 +154,7 @@ def report_behavior_candidates(root, recordings, catalog, *, date_range=None):
     return candidates
 
 
-def report_plan(recordings, params_for, *, behavior_folders=None, online_behavior_folders=None, date_range=None, analysis_excluded_dates=(), include_run_exports=False):
+def report_plan(recordings, params_for, *, behavior_folders=None, online_behavior_folders=None, date_range=None, analysis_excluded_dates=(), include_run_exports=False, include_supplementary=False):
     """Use all sessions for quality, offline sessions for CV, and online sessions for behavior."""
     requested_recordings = list(recordings)
     excluded_dates = set(analysis_excluded_dates)
@@ -201,24 +201,18 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
     if recordings:
         add('x00', recordings, CATEGORIES[0])
         add('x01', recordings, CATEGORIES[1])
-        add('x02', recordings, CATEGORIES[2])
+        add('x02', recordings, CATEGORIES[3])
     else:
         skipped.append(dict(category='神经分析', reason='没有可用 XDF，生成行为报告'))
     offline = [r for r in recordings if not r.online and r.task_mode in ('centerout', 'grid')]
     if offline:
-        add('x00', offline, CATEGORIES[3])
+        if include_supplementary:
+            add('x00', offline, CATEGORIES[4])
         for rec in offline:
-            add('s10', [rec], CATEGORIES[3])
+            add('s10', [rec], CATEGORIES[4])
     else:
-        skipped.append(dict(category=CATEGORIES[3], reason='没有所选的离线 CO8 / Grid 记录'))
-    for mode, category in (('centerout', CATEGORIES[4]), ('grid', CATEGORIES[5])):
-        online = [r for r in recordings if r.online and r.task_mode == mode]
-        if not online:
-            skipped.append(dict(category=category, reason='没有所选的该任务在线记录'))
-        if online:
-            add('x08', online, category)
-        for rec in online:
-            add('s13', [rec], category)
+        skipped.append(dict(category=CATEGORIES[4], reason='没有所选的离线 CO8 / Grid 记录'))
+    # Online behavior is summarized only by the BCI / joystick comparison (03_BPS_TTT行为分析).
     for rec in recordings:
         add('s05', [rec], SPATIAL_CATEGORIES[0])
         add('s14', [rec], SPATIAL_CATEGORIES[1])
@@ -228,6 +222,7 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
         name=f'{last_date}_from_{first_date}_{run_count}runs', offline_behavior_folders=behavior_folders, analysis_excluded_dates=sorted(excluded_dates), root=str(REPORT_ROOT),
         online_behavior_folders=online_behavior_folders,
         include_run_exports=bool(include_run_exports),
+        include_supplementary=bool(include_supplementary),
         run_count=run_count, recording_count=len(recordings),
         recordings=[dict(path=str(r.path), key=r.key, date=r.date, task_mode=r.task_mode,
                          online=r.online, label=label, run_group=report_run_group(r))
@@ -284,47 +279,20 @@ def _velocity_figure(entries, font_percent, destination):
     _save_png(fig, destination / 'Velocity.png', font_percent)
 
 
-def _grid_behavior(entry, font_percent, destination):
-    """Grid block success and RT; BPS is shown separately using 60 active seconds."""
-    record = entry['record']
-    rows = storage.read_table(Path(entry['folder']) / record['tables']['block_metrics'], limit=1000000)
-    if not rows:
-        return
-    numeric = ('success_pct', 'rt_median_s', 'rt_q1_s', 'rt_q3_s')
-    for row in rows:
-        for key in numeric:
-            row[key] = float(row[key]) if row[key] not in ('', 'None') else np.nan
-        for key in ('block', 'attempts', 'successes'):
-            row[key] = int(row[key]) if row[key] else 0
-    fig = new_figure(11, 6)
-    axes = fig.subplots(2, 1, sharex=True)
-    x = [row['block'] for row in rows]
-    for ax, key, ylabel in zip(axes, ('success_pct', 'rt_median_s'),
-                              ('Success rate (%)', 'Time to target (s)')):
-        values = np.array([row[key] for row in rows])
-        if key == 'rt_median_s':
-            q1, q3 = np.array([row['rt_q1_s'] for row in rows]), np.array([row['rt_q3_s'] for row in rows])
-            ax.errorbar(x, values, yerr=[values - q1, q3 - values], fmt='o-', color='#a65b24',
-                        capsize=3, label='Median and IQR')
-            ax.legend(frameon=False)
-        else:
-            ax.plot(x, values, 'o-', color='#286e9e')
-        if key == 'success_pct':
-            for block, value, row in zip(x, values, rows):
-                if np.isfinite(value):
-                    ax.annotate(f'{row["successes"]}/{row["attempts"]}', (block, value), (0, -5),
-                                textcoords='offset points', ha='center', va='top', fontsize=6.5)
-        ax.set_ylabel(ylabel)
-        ax.grid(axis='y', alpha=.2)
-        if key == 'success_pct':
-            ax.set_ylim(0, 105)
-        else:
-            ax.set_ylim(bottom=0)
-    step = max(1, len(x) // 20)
-    axes[-1].set_xticks(sorted(set(x[::step]) | {x[-1]}))
-    axes[-1].set_xlabel('Task block')
-    fig.suptitle(f'{entry["label"]} · Grid Behavior')
-    _save_png(fig, destination, font_percent)
+def render_day_settings(work, report):
+    """试验设置一览 of the last report day, from that day's archived run folders."""
+    from .core.catalog import day_folder
+    from .day_settings import export_day_settings
+
+    paths = [r['path'] for r in report['recordings']]
+    paths += report.get('offline_behavior_folders', []) + report.get('online_behavior_folders', [])
+    days = {folder for path in paths if (folder := day_folder(Path(path))) is not None}
+    if not days:
+        return dict(skipped='没有日期文件夹')
+    day = max(days, key=lambda folder: folder.name.replace('-', ''))
+    rows, files = export_day_settings(day, Path(work) / CATEGORIES[0], data_root=day.parent)
+    return dict(date=day.name, day_folder=str(day), rows=len(rows),
+                files=[path.relative_to(work).as_posix() for path in files])
 
 
 def assemble_report(report, entries, failures, font_percent, send):
@@ -333,7 +301,8 @@ def assemble_report(report, entries, failures, font_percent, send):
     root.mkdir(parents=True, exist_ok=True)
     work = Path(tempfile.mkdtemp(prefix='.report_', dir=root))
     include_runs=bool(report.get('include_run_exports',False))
-    from .report_run_pool import RunPool,link_file,dependencies
+    supplementary=bool(report.get('include_supplementary',False))
+    from .report_run_pool import RunPool,link_file
     from .sections.s13_online_behavior_v1 import rolling_bps
     pool=RunPool(root/'individual_runs',refresh=bool(report.get('recompute')))
     manifest = dict(selection=report['recordings'], run_count=report.get('run_count'),
@@ -344,6 +313,7 @@ def assemble_report(report, entries, failures, font_percent, send):
                     run_filter=report.get('run_filter'),
                     layout_path=report.get('layout_path'), layout_sha256=report.get('layout_sha256'),
                     include_run_exports=include_runs,
+                    include_supplementary=supplementary,
                     run_axis='configuration_table',
                     online_lag_by_run=report.get('online_lag_by_run', {}),
                     bps_sampling=rolling_bps.sampling_mode(),
@@ -352,9 +322,6 @@ def assemble_report(report, entries, failures, font_percent, send):
                         'Velocity.png': 'S10 held-out mean x/y velocity R² from five chronological block folds '
                                         'with ±1-block purge, Ridge and Vel-KF. Error bars are 95% block-bootstrap '
                                         'intervals from the same predictions. Only selected offline recordings with more than 50 S10 trials.',
-                        'Grid_Behavior.png': 'S13 block metrics. Success percentage over all '
-                                             'known attempts including timeouts, and successful-trial acquisition '
-                                             'time median and IQR. Only selected online Grid sessions.',
                     })
     if 'included_run_folders' in report:
         manifest['included_run_folders'] = report['included_run_folders']
@@ -366,13 +333,13 @@ def assemble_report(report, entries, failures, font_percent, send):
     try:
         for entry in entries:
             category = work / entry['category']
-            category.mkdir(exist_ok=True)
-            if not include_runs:
-                category=category/'summary_all_runs'
-                category.mkdir(exist_ok=True)
+            category.mkdir(parents=True, exist_ok=True)
             record, folder = entry['record'], Path(entry['folder'])
+            drawings = {}
             if record['section']['mode']=='single':
-                folder=pool.section(entry)
+                # Tables go to individual_runs/计算, every figure to individual_runs/绘图.
+                folder=pool.section(entry, entry['category'])
+                drawings=pool.figure_paths(folder)
                 entry['folder']=str(folder)
                 record=json.loads((folder/'result.json').read_text(encoding='utf-8'))
                 entry['record']=record
@@ -381,7 +348,9 @@ def assemble_report(report, entries, failures, font_percent, send):
             sid = entry['job']['section']
             session = labels.get(str(Path(paths[0]))) if len(paths) == 1 else None
             name = f'_{storage.slug(session["label"])}' if session else ''
-            prefix = f'{sid.upper()}{name}_{key}'
+            # Files inside runs/<label>/ omit the label, keeping paths under the Windows limit.
+            in_run_folder = sid in ('s05', 's14')
+            prefix = f'{sid.upper()}{"" if in_run_folder else name}_{key}'
             copied = []
             for figure in record['figures']:
                 if not include_runs and record['section']['mode']=='single':
@@ -389,60 +358,43 @@ def assemble_report(report, entries, failures, font_percent, send):
                 relative = figure['files'].get('png')
                 if relative:
                     main = (
-                        (sid == 'x00' and figure['title'] == 'Session Overview')
-                        or (sid == 'x01' and figure['title'] in (
-                            'Electrode Maps by Session', 'Electrode Maps by Session - default', 'Electrode Maps by Session - physical', 'Electrode Activity and Direction Tuning', 'BGA Chip Layout Mapping'))
+                        (sid == 'x00' and figure['title'] == 'Session Overview' and entry['category'] == CATEGORIES[0])
+                        or figure['title'] in MAIN_FIGURES.get(sid, ())
                         or sid == 'x02'
-                        or (sid == 'x08' and ('Run Rolling BPS' in figure['title'] or 'Run Time to Target' in figure['title']))
-                        or (sid == 'x08' and figure['title'] == 'Online CO8 Run Success and Time to Target')
-                        or (sid == 's13' and 'Rolling BPS' in figure['title'])
-                        or (sid == 's13' and entry['category'] == CATEGORIES[4]
-                            and figure['title'] == 'Online Behavior by Block')
                     )
-                    if sid in ('s05', 's14'):
+                    if not main and not supplementary:
+                        continue
+                    if in_run_folder:
                         destination = category / 'runs' / storage.slug(session['label']) / '原分析图'
                     else:
-                        destination = category if main else category / '补充计算图'
+                        destination = category if main else category / SUPPLEMENTARY
                     destination.mkdir(parents=True, exist_ok=True)
                     target = destination / f'{prefix}_{Path(relative).name}'
+                    source = drawings.get(relative, folder / relative)
                     try:
-                        link_file(folder / relative, target)
+                        link_file(source, target)
                     except OSError as exc:
-                        failures.append(dict(stage='copy PNG', source=str(folder / relative), message=str(exc)))
+                        failures.append(dict(stage='copy PNG', source=str(source), message=str(exc)))
                         continue
                     copied.append(str(target.relative_to(work)))
             manifest['sources'].append(dict(category=entry['category'], section=sid, folder=str(folder),
                                             signature=record['signature'], pngs=copied))
-            if sid in ('s10', 's13'):
+            if sid == 's10':
                 selected = labels[str(Path(paths[0]))]
-                entry = dict(entry, label=selected['label'], date=selected['date'])
-                if sid == 's10':
-                    offline.append(entry)
-                elif include_runs and entry['category'] == CATEGORIES[5]:
-                    try:
-                        def build_grid(staged):
-                            _grid_behavior(entry,font_percent,staged/'Grid_Behavior.png')
-                            return {}
-                        _,cached,_=pool.get('grid_behavior',paths[0],dict(source=record['signature'],label=entry['label'],style=dependencies(_grid_behavior,Path(__file__).parent/'core/style.py')),build_grid)
-                        if (cached/'figures/Grid_Behavior.png').exists():link_file(cached/'figures/Grid_Behavior.png',category/f'{prefix}_Grid_Behavior.png')
-                    except Exception as exc:
-                        failures.append(dict(stage='Grid behavior', source=str(folder), message=str(exc)))
+                offline.append(dict(entry, label=selected['label'], date=selected['date']))
         if offline:
             send('message', message='生成离线解码汇总图')
-            _velocity_figure(offline, font_percent, work / CATEGORIES[3] / ('' if include_runs else 'summary_all_runs'))
+            _velocity_figure(offline, font_percent, work / CATEGORIES[4])
         unavailable={}
         for item in report.get('skipped', []):
             if item.get('section') and 'valid_blocks' in item:
                 unavailable.setdefault(item['category'], []).append(item)
         for category,rows in unavailable.items():
-            destination=work/category/'summary_all_runs';destination.mkdir(parents=True,exist_ok=True)
+            destination=work/category;destination.mkdir(parents=True,exist_ok=True)
             storage.write_csv(destination/'unavailable_analyses.csv',rows,['Data unavailable under the unchanged analysis criteria; runs remain in other eligible sections.'])
         from .report_spatial import render_report_spatial
         manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send,pool=pool)
                                if report['recordings'] else dict(skipped='没有可用 XDF'))
-        from .report_behavior import render_offline_behavior
-        manifest['offline_behavior'] = render_offline_behavior(work, report.get('offline_behavior_folders', []), font_percent, send,include_runs=include_runs,pool=pool)
-        manifest['online_behavior'] = render_offline_behavior(work, report.get('online_behavior_folders', []), font_percent, send, online=True,include_runs=include_runs,pool=pool)
         from .report_bga import render_daily_bga
         manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)
                                  if report['recordings'] else dict(days=[],skipped='没有可用 XDF'))
@@ -450,10 +402,17 @@ def assemble_report(report, entries, failures, font_percent, send):
         manifest['control_comparison'] = render_comparison(work,report,font_percent,send,pool)
         from .report_extra_figures import render_report_extras
         manifest['supplementary_files'] = render_report_extras(
-            work, report, entries, manifest['sources'], font_percent, send, failures)
+            work, report, entries, manifest['sources'], font_percent, send, failures,
+            supplementary=supplementary)
         manifest['supplementary_files'].extend(
             path for variant in manifest['control_comparison'].get('variants', {}).values()
             for paths in variant['pngs'].values() for path in paths)
+        # Last, because the overview table applies the global figure style.
+        try:
+            send('message', message='生成试验设置一览')
+            manifest['day_settings'] = render_day_settings(work, report)
+        except Exception as exc:
+            failures.append(dict(stage='试验设置一览', message=str(exc)))
         manifest['complete'] = not failures
     except Exception as exc:
         failures.append(dict(stage='report assembly', message=str(exc)))
@@ -495,7 +454,8 @@ def _run_report(request, run_jobs, send):
     if report['recordings'] and (layout is None or 'axial_distance_um' not in layout):
         raise ValueError(f'一键报告需要最终通道映射表：{C.DEFAULT_LAYOUT_XLSX}')
     request['layout_path'] = str(C.DEFAULT_LAYOUT_XLSX) if layout is not None else ''
-    request['report_summary_only']=not bool(report.get('include_run_exports',False))
+    # Single-run sections always export figures: every report fills individual_runs/绘图.
+    request['report_summary_only']=False
     request['report_run_pool_root']=str(Path(report['root'])/'individual_runs')
     report['recompute']=bool(request.get('recompute'))
     report['layout_path'] = request['layout_path']

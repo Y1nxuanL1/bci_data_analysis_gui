@@ -7,8 +7,9 @@ from .core.run_config import configured_run_name, naming_config
 from .report_behavior import folder_info, bundle_files, behavior_run_inputs, _compute_run_behavior
 from .sections.s13_online_behavior_v1 import rolling_bps
 from .sections.base import new_figure
+from .report_layout import BEHAVIOR, SUPPLEMENTARY
 
-CATEGORY = '11_脑控与离线摇杆_BPS_TTT'
+CATEGORY = BEHAVIOR
 WORKBOOK_NAME = 'behavior_config_stat.xlsx'
 COLORS = {'BCI': '#0072B2', 'Joystick': '#D55E00', 'Unknown': '#999999'}
 REPORT_VARIANTS = (
@@ -366,11 +367,11 @@ def render_comparison(work,report,font_percent,send,pool):
         folders=discover(paths,tuple(excluded))
     payload=collect(folders,pool,lambda msg:send('message',message=msg),include_samples=True,
                     recordings_by_folder=recordings_by_folder)
-    return export_comparison(payload,work,font_percent)
+    return export_comparison(payload,work,font_percent,bool(report.get('include_supplementary')))
 
 
-def export_comparison(payload,work,font_percent):
-    out=Path(work)/CATEGORY/'summary_all_runs'
+def export_comparison(payload,work,font_percent,supplementary=False):
+    out=Path(work)/CATEGORY
     if not payload['rows']:return dict(category=CATEGORY,run_count=0,valid_runs=0,pngs=[],note='No numbered run folders in selection')
     out.mkdir(parents=True,exist_ok=True)
     samples = payload['samples']
@@ -386,8 +387,8 @@ def export_comparison(payload,work,font_percent):
     with (out/'run_statistics.csv').open('w',encoding='utf-8-sig',newline='') as f:
         w=csv.DictWriter(f,fieldnames=keys);w.writeheader();w.writerows(clean['rows'])
     plots = export_summary_figures(payload['rows'], out, font_percent, samples=samples)
-    day_plots = export_day_figures(payload['rows'], out.parent/'summary_by_day', font_percent, samples=samples)
-    variants = export_report_variants(payload['rows'], work, font_percent, samples=samples)
+    day_plots = export_day_figures(payload['rows'], out, font_percent, samples=samples)
+    variants = export_report_variants(payload['rows'], work, font_percent, samples=samples) if supplementary else {}
     write_summary_index(out, plots, day_plots, variants=variants)
     export_workbook(clean,out/WORKBOOK_NAME,previews=False)
     return dict(category=CATEGORY,run_count=len(payload['rows']),valid_runs=sum(r['status']=='ok' for r in payload['rows']),
@@ -432,14 +433,7 @@ def export_day_figures(rows, out, font_percent, *, samples, suffix='', title_suf
 
 
 def export_report_variants(rows, work, font_percent, *, samples):
-    """Publish the same three behavioral views for each category with data."""
-    from .report_behavior import CATEGORIES as OFFLINE
-    from .reporting import CATEGORIES as REPORT_SECTIONS
-
-    categories = (
-        (REPORT_SECTIONS[4], 'centerout', 'BCI'), (REPORT_SECTIONS[5], 'grid', 'BCI'),
-        (OFFLINE['grid'], 'grid', 'Joystick'), (OFFLINE['centerout'], 'centerout', 'Joystick'),
-    )
+    """Publish the three filtered BCI / joystick comparisons (supplementary)."""
     rows = [row for row in rows if row['status'] == 'ok' and samples.get(row['config_key'])
             and any(samples[row['config_key']].values())]
     variants = {}
@@ -450,21 +444,12 @@ def export_report_variants(rows, work, font_percent, *, samples):
         if not subset:
             continue
         outputs = {}
-        for category, mode, control in categories:
-            runs = [row for row in subset if row['mode'] == mode and row['control'] == control]
-            if not runs:
-                continue
-            out = work/category/'summary_all_runs'
-            out.mkdir(parents=True, exist_ok=True)
-            title = f'{category.split("_", 1)[1].replace("_", " ")} · BPS / TTT · {label}'
-            fig = figure(runs, None, title, label_all_points=True, show_notes=False, samples=samples)
-            path = _save_summary_plot(fig, out/f'Run_BPS_TTT_summary_{key}.png', font_percent)
-            outputs[category] = [path.relative_to(work).as_posix()]
-        out = work/CATEGORY/'summary_all_runs'
+        out = work/CATEGORY/SUPPLEMENTARY
+        out.mkdir(parents=True, exist_ok=True)
         suffix, title_suffix = f'_{key}', f' · {label}'
         plots = export_summary_figures(subset, out, font_percent, samples=samples,
                                        suffix=suffix, title_suffix=title_suffix)
-        plots.extend(export_day_figures(subset, out.parent/'summary_by_day', font_percent,
+        plots.extend(export_day_figures(subset, out, font_percent,
                                         samples=samples, suffix=suffix, title_suffix=title_suffix))
         outputs[CATEGORY] = [path.relative_to(work).as_posix() for path in plots]
         variants[key] = dict(label=label, pngs=outputs)
@@ -474,11 +459,15 @@ def export_report_variants(rows, work, font_percent, *, samples):
 def write_summary_index(out, plots, day_plots, *, variants=None):
     summary_links = ''.join(f'<p><a href="{plot.name}">{label}</a></p>'
                             for plot, label in zip(plots, ('全部 run 汇总图', '按日聚合对比图')))
-    daily_links = ''.join(f'<li><a href="../summary_by_day/{plot.name}">{plot.name[:10]}</a></li>'
+    daily_links = ''.join(f'<li><a href="{plot.name}">{plot.name[:10]}</a></li>'
                           for plot in day_plots)
+
+    def link(path):
+        return Path(path).relative_to(CATEGORY).as_posix()
+
     variant_links = ''.join(
-        f'<li><a href="{Path(paths[0]).name}">{variant["label"]} · 全部 run</a> · '
-        f'<a href="{Path(paths[1]).name}">按日聚合</a></li>'
+        f'<li><a href="{link(paths[0])}">{variant["label"]} · 全部 run</a> · '
+        f'<a href="{link(paths[1])}">按日聚合</a></li>'
         for variant in (variants or {}).values() if len(paths := variant['pngs'][CATEGORY]) >= 2
     )
     (out/'index.html').write_text(

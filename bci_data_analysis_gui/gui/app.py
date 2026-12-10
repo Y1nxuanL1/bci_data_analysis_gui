@@ -1288,11 +1288,14 @@ class CrossView(ttk.Frame, StatusMixin):
         ttk.Label(dates, text='至').pack(side='left', padx=4)
         ttk.Entry(dates, textvariable=self.report_end_date, width=11).pack(side='left')
         self.report_include_runs = tk.BooleanVar(value=False)
+        self.report_include_supplementary = tk.BooleanVar(value=False)
         self.report_skip_run_filter = tk.BooleanVar(value=False)
         ttk.Checkbutton(side, text='取消一键报告的 Trial 数筛选（默认 ≥ 50，CSV 可参与行为统计）',
                         variable=self.report_skip_run_filter).pack(anchor='w', pady=(4, 0))
-        ttk.Checkbutton(side, text='导出每个 run 的图（不勾选时仅导出 summary_all_runs）',
+        ttk.Checkbutton(side, text='导出每个 run 的图（不勾选时仅导出汇总图）',
                         variable=self.report_include_runs).pack(anchor='w', pady=(4, 0))
+        ttk.Checkbutton(side, text='导出补充计算图（筛选补图、映射与示意图，放在各目录的「补充计算图」）',
+                        variable=self.report_include_supplementary).pack(anchor='w', pady=(4, 0))
         self.report_status = tk.StringVar()
         self.report_folder = None
         ttk.Label(side, textvariable=self.report_status, style='Muted.TLabel',
@@ -1594,6 +1597,7 @@ class CrossView(ttk.Frame, StatusMixin):
         catalog = tuple(self.app.recordings)
         data_root = self.app.data_root.get()
         include_runs = self.report_include_runs.get()
+        include_supplementary = self.report_include_supplementary.get()
         skip_filter = self.report_skip_run_filter.get()
         date_range = None
         dates = self.report_start_date.get().strip(), self.report_end_date.get().strip()
@@ -1616,6 +1620,7 @@ class CrossView(ttk.Frame, StatusMixin):
         def enqueue(selected, folders=None, run_filter=None):
             try:
                 jobs, report = report_plan(selected, params_for, include_run_exports=include_runs,
+                                           include_supplementary=include_supplementary,
                                            date_range=date_range,
                                            behavior_folders=folders[False] if folders is not None else None,
                                            online_behavior_folders=folders[True] if folders is not None else None)

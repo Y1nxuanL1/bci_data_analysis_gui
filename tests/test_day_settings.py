@@ -82,3 +82,19 @@ def test_command_line_resolves_day_names_against_the_data_root(tmp_path, capsys)
     module.main([DAY, '--data', str(tmp_path), '--out', str(tmp_path / 'out')])
     assert (tmp_path / 'out' / f'X00_00_Day_Settings_{DAY}.csv').is_file()
     assert 'wrote' in capsys.readouterr().out
+
+
+def test_one_click_report_exports_the_last_day(tmp_path):
+    from bci_data_analysis_gui.report_layout import CATEGORIES
+    from bci_data_analysis_gui.reporting import render_day_settings
+
+    early = make_run(tmp_path / '20261130', 'run-001-Grid-offline', bci=False, started='10:00:00', trials=60)
+    late = make_run(tmp_path / DAY, 'run-001-Grid-online', bci=True, started='10:00:00', trials=60)
+    make_run(tmp_path / DAY, 'run-002-Grid-offline', bci=False, started='11:00:00', trials=10)
+    work = tmp_path / 'report'
+    result = render_day_settings(work, dict(recordings=[dict(path=str(early / 'xdf/rec-001-spike.xdf'))],
+                                            online_behavior_folders=[str(late)]))
+    assert result['date'] == DAY and result['rows'] == 2  # every run of that day, below-threshold included
+    assert result['files'] == [f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.png',
+                               f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.csv']
+    assert all((work / path).is_file() for path in result['files'])

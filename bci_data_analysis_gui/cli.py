@@ -48,6 +48,8 @@ def main(argv=None) -> int:
     ap.add_argument('--list', action='store_true', help='list sections and recordings')
     ap.add_argument('--section', action='append', default=[], help='section id, e.g. s01 (repeatable; default all)')
     ap.add_argument('--report', nargs=2, metavar=('START', 'END'), help='one-click report for an inclusive YYYY-MM-DD date range')
+    ap.add_argument('--supplementary', action='store_true',
+                    help='with --report: also export supplementary figures into each 补充计算图 folder')
     ap.add_argument('--data', default=str(C.DEFAULT_DATA_ROOT))
     ap.add_argument('--match', action='append', default=[], help='substring of the recording path (repeatable)')
     ap.add_argument('--param', action='append', default=[],
@@ -136,7 +138,8 @@ def _report(args, date_range, criteria, params_for):
         print('报告日期范围内没有符合筛选条件的 run', file=sys.stderr)
         return 2
     jobs, report = report_plan(selected, params_for, behavior_folders=folders[False],
-                               online_behavior_folders=folders[True], date_range=date_range)
+                               online_behavior_folders=folders[True], date_range=date_range,
+                               include_supplementary=args.supplementary)
     report.update(root=str(Path(args.output).resolve() / 'report'), run_filter=run_filter)
     return worker.run(dict(data_root=args.data, output_root=args.output, criteria=criteria.to_dict(),
                            recompute=args.recompute, report=report,

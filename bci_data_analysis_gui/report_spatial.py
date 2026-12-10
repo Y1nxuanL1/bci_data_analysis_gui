@@ -10,6 +10,7 @@ from matplotlib.ticker import MaxNLocator
 from . import config as C,storage
 from .core.channels import ELECTRODE_SITE_TICKS, add_missing_sites_key, read_layout
 from .sections.s14_decoder_weights_v1.depth_distribution import load_depths
+from .report_layout import ALL_RUNS_PREFIX, DAILY_DATA, SPATIAL_LAYOUTS, SPATIAL_STATISTICS
 
 
 def is_true(value):
@@ -112,7 +113,7 @@ def profile_figure(bins,title,*,axial=False):
     return fig
 
 def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
-    from .reporting import SPATIAL_CATEGORIES
+    from .report_layout import SPATIAL_CATEGORIES
     relevant=[e for e in entries if e['job']['section'] in ('s05','s14') and any(t in e['record'].get('tables',{}) for t in ('anova_channels','channel_weights'))]
     if not relevant:return dict(status='no spatial tables')
     layout = read_layout(report.get('layout_path') or C.DEFAULT_LAYOUT_XLSX)
@@ -173,38 +174,48 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
         runs[sid].append(rows)
         rec = by_path[str(Path(entry['job']['recordings'][0]))]
         daily[sid][rec['date']][rec.get('run_group') or rec['path']].append(rows)
-        if not report.get('include_run_exports',False):continue
+        include_runs=report.get('include_run_exports',False)
         if pool:
+            # Every run is drawn once into individual_runs/绘图; the report links them only on request.
             from .report_run_pool import dependencies
             inputs=dict(table_sha256=storage.file_digest(Path(entry['folder'])/entry['record']['tables'][table]),
                 layout_sha256=storage.file_digest(layout['source']),depth_sha256=depth_sha256,label=label,unit=weight_unit,
                 code=dependencies(render_run,sites_figure,profile_figure,depth_bins,number,is_true,Path(__file__).parent/'core/style.py'))
-            _,bundle,hit=pool.get(sid.upper()+'_spatial',entry['job']['recordings'][0],inputs,lambda p:render_run(p,sid,rows,label))
-            exported.extend(str(p.relative_to(work)) for p in pool.publish(bundle,folder) if p.suffix=='.png')
+            recording=entry['job']['recordings'][0]
+            _,bundle,hit=pool.get(sid.upper()+'_spatial',recording,inputs,lambda p:render_run(p,sid,rows,label),
+                                  figures=SPATIAL_CATEGORIES[0 if sid=='s05' else 1],stem=Path(recording).stem)
+            if include_runs:exported.extend(str(p.relative_to(work)) for p in pool.publish(bundle,folder) if p.suffix=='.png')
             send('message',message=f'{sid.upper()} 深度图 {"缓存复用" if hit else "首次生成"}: {label}')
-        else:render_run(folder,sid,rows,label)
+        elif include_runs:render_run(folder,sid,rows,label)
     # Statistics use per-run observations, never a mean/median of already-rendered pixels.
+    # Layout: <category>/<mean|median>/<site layout>/ holds the all-runs figure first, then one per day.
+    def site_figures(category, sid, name, values, title, *, stat, date=None, **kwargs):
+        for tag, depth, seven in SPATIAL_LAYOUTS:
+            lead = date or ALL_RUNS_PREFIX
+            save(sites_figure(layout, depths, values, title, depth=depth, seven=seven, **kwargs),
+                 work/category/stat/tag, f'{lead}_{sid.upper()}_{name}{stat}_{tag}')
     if runs['s05']:
-        stats,count=channel_statistics(runs['s05'],('tuning',));folder=work/SPATIAL_CATEGORIES[0]/'summary_all_runs'
+        stats,count=channel_statistics(runs['s05'],('tuning',));folder=work/SPATIAL_CATEGORIES[0]
         data=[dict(channel_0based=ch,shank=int(layout['position'][ch,1])+1,depth_um=depths[ch]['depth_um'],n_runs_selected=len(report['recordings']),n_runs_tested=int(count[ch,0]),tuning_mean=stats['mean'][ch,0],tuning_median=stats['median'][ch,0]) for ch in range(1024)]
-        title = f'S05 direction tuning - mean\n{len(report["recordings"])} selected recordings; valid tests only'
-        for depth, seven, tag in ((False, False, 'electrode'), (True, False, 'depth'), (True, True, 'depth_7shank')):
-            figure = sites_figure(layout, depths, stats['mean'][:, 0], title, depth=depth, seven=seven,
-                                  unit='Fraction of tested runs with tuning')
-            save(figure, folder, f'S05_mean_{tag}')
-        write(folder/'channel_tuning_statistics.csv',data)
+        for stat in SPATIAL_STATISTICS:
+            title = f'S05 direction tuning - {stat}\n{len(report["recordings"])} selected recordings; valid tests only'
+            site_figures(SPATIAL_CATEGORIES[0], 's05', '', stats[stat][:, 0], title, stat=stat,
+                         unit='Fraction of tested runs with tuning')
+        folder.mkdir(parents=True,exist_ok=True);write(folder/'channel_tuning_statistics.csv',data)
     if runs['s14']:
         stats,count=channel_statistics(runs['s14'],('vx','vy','norm'));valid=np.r_[stats['mean'].ravel(),stats['median'].ravel()];valid=valid[np.isfinite(valid)];maximum=float(valid.max()) if len(valid) else 0.;upper=float(MaxNLocator(nbins=6).tick_values(0,maximum)[-1]) if maximum>0 else 1.
-        folder=work/SPATIAL_CATEGORIES[1]/'summary_all_runs';data=[]
+        folder=work/SPATIAL_CATEGORIES[1];data=[]
         for ch in range(1024):
             d=dict(channel_0based=ch,shank=int(layout['position'][ch,1])+1,depth_um=depths[ch]['depth_um'],n_runs_observed=int(count[ch,0]))
-            for stat in ('mean','median'):
+            for stat in SPATIAL_STATISTICS:
                 for j,k in enumerate(('vx','vy','norm')):d[f'{k}_{stat}']=stats[stat][ch,j]
             data.append(d)
-        for stat in ('mean','median'):
+        for stat in SPATIAL_STATISTICS:
             for j,k in enumerate(('vx','vy','norm')):
-                for depth,seven,tag in [(False,False,'electrode'),(True,False,'depth'),(True,True,'depth_7shank')]:save(sites_figure(layout,depths,stats[stat][:,j],f'{k} weighting - {stat}\n{len(runs["s14"])} recordings; equal recording weight',depth=depth,seven=seven,limits=(0,upper),unit=weight_unit),folder,f'S14_{k}_{stat}_{tag}')
-        write(folder/'channel_weight_statistics.csv',data)
+                site_figures(SPATIAL_CATEGORIES[1], 's14', f'{k}_', stats[stat][:,j],
+                             f'{k} weighting - {stat}\n{len(runs["s14"])} recordings; equal recording weight',
+                             stat=stat, limits=(0,upper), unit=weight_unit)
+        folder.mkdir(parents=True,exist_ok=True);write(folder/'channel_weight_statistics.csv',data)
         for seven in (False,True):
             profiles=[depth_bins(r,('vx','vy','norm','event_hz'),seven,stop=profile_stop) for r in runs['s14']]
             for stat,fn in [('mean',np.mean),('median',np.median)]:
@@ -214,14 +225,14 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
                     for k in ('vx','vy','norm','event_hz'):
                         vals=[p[i][k] for p in profiles if np.isfinite(p[i][k])];d[k]=float(fn(vals)) if vals else np.nan
                     bins.append(d)
-                tag='_7shank' if seven else '';write(folder/f'depth_profiles_{stat}{tag}.csv',bins);save(profile_figure(bins,f'All selected runs - {stat}'+(' | 7shank' if seven else ''),axial=axial),folder,f'S14_depth_profiles_{stat}{tag}')
+                tag='_7shank' if seven else '';write(folder/f'depth_profiles_{stat}{tag}.csv',bins);save(profile_figure(bins,f'All selected runs - {stat}'+(' | 7shank' if seven else ''),axial=axial),folder/stat,f'S14_depth_profiles_{stat}{tag}')
     daily_manifest = []
     for sid, dates in sorted(daily.items()):
         tuning = sid == 's05'
         fields = ('tuning',) if tuning else ('vx', 'vy', 'norm')
         category = SPATIAL_CATEGORIES[0 if tuning else 1]
         for date, records_by_run in sorted(dates.items()):
-            folder = work/category/'summary_by_day'/date
+            folder = work/category/DAILY_DATA
             folder.mkdir(parents=True, exist_ok=True)
             stats, count, excluded = daily_channel_statistics(records_by_run, fields, trim_weights=not tuning)
             rows = []
@@ -231,23 +242,24 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
                     row.update({f'{field}_n_runs': int(count[ch,j]),
                                 f'{field}_mean': stats['mean'][ch,j], f'{field}_median': stats['median'][ch,j]})
                 rows.append(row)
-            write(folder/'channel_statistics.csv', rows)
-            outliers_path = folder/'excluded_outliers.csv'
+            write(folder/f'{date}_channel_statistics.csv', rows)
+            outliers_path = folder/f'{date}_excluded_outliers.csv'
             with outliers_path.open('w', encoding='utf-8-sig', newline='') as file:
                 writer = csv.DictWriter(file, fieldnames=['run','channel_0based','metric','value','lower','upper'])
                 writer.writeheader()
                 writer.writerows(excluded)
-            for j, field in enumerate(fields):
-                values = stats['mean'][:,j]
-                finite = values[np.isfinite(values)]
-                upper = max(float(np.max(finite)), np.finfo(float).eps) if finite.size else 1.
-                title = f'{date} · {field} · mean over {len(records_by_run)} runs'
-                save(sites_figure(layout,depths,values,title,depth=False,
-                                  limits=(0,1 if tuning else upper),
-                                  unit='Fraction of tested runs with tuning' if tuning else weight_unit),
-                     folder,f'{sid.upper()}_{field}_daily_mean')
+            for stat in SPATIAL_STATISTICS:
+                for j, field in enumerate(fields):
+                    values = stats[stat][:,j]
+                    finite = values[np.isfinite(values)]
+                    upper = max(float(np.max(finite)), np.finfo(float).eps) if finite.size else 1.
+                    site_figures(category, sid, '' if tuning else f'{field}_', values,
+                                 f'{date} · {field} · {stat} over {len(records_by_run)} runs', stat=stat, date=date,
+                                 limits=(0,1 if tuning else upper),
+                                 unit='Fraction of tested runs with tuning' if tuning else weight_unit)
             daily_manifest.append(dict(section=sid, date=date, runs=sorted(records_by_run), excluded=len(excluded),
-                                       folder=str(folder.relative_to(work))))
+                                       data=[str((folder/f'{date}_{name}.csv').relative_to(work))
+                                             for name in ('channel_statistics', 'excluded_outliers')]))
     meta=dict(daily=daily_manifest, daily_outlier_policy='S14 per date/channel/metric: 1.5 IQR fences with four or more finite run values and positive IQR. S05 uses valid tested binary outcomes. Run means carry equal weight.', electrode_position_range=[1,128],layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),depth_path=depth_source,depth_sha256=depth_sha256,shank1_offset_um=None if axial else 106850,depth_coordinate="workbook Y distance from site 1" if axial else "calibrated depth CSV",included_shanks_7shank=list(range(2,9)),s05_successful_recordings=len(runs['s05']),s14_successful_recordings=len(runs['s14']),selected_recordings=len(report['recordings']),pngs=exported,missing_policy='Untransmitted and untested observations excluded; transmitted constant weights retain zero',tuning='Per-run active-channel BH-FDR significance; summary mean/median of 0/1',profiles='100um bins; per-run mean over transmitted channels; binary firing = count(code>0)/(received frames * configured frame duration); cross-run equal weight')
     (work/'spatial_manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
     send('message',message=f'S05/S14: exported {len(exported)} spatial PNG/PDF figures')

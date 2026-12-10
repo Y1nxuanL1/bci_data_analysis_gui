@@ -10,6 +10,7 @@ from bci_data_analysis_gui import config as C
 from bci_data_analysis_gui.core.catalog import Recording
 from bci_data_analysis_gui.core.filters import TrialFilter
 from bci_data_analysis_gui.gui.task_queue import TaskQueue
+from bci_data_analysis_gui.report_layout import BEHAVIOR, SUPPLEMENTARY
 from bci_data_analysis_gui.reporting import CATEGORIES, SPATIAL_CATEGORIES, filter_report_recordings, report_plan
 from bci_data_analysis_gui.sections.base import SectionResult, new_figure
 
@@ -28,7 +29,8 @@ def report_request(tmp_path, monkeypatch):
         recordings.append(Recording(path, path.name, f'2026-11-0{i}', mode, online, str(i)))
     lookup = {str(r.path): r for r in recordings}
     monkeypatch.setattr(worker, 'describe', lambda path, root: lookup[str(path)])
-    jobs, report = report_plan(recordings, lambda section: section.defaults(),include_run_exports=True)
+    jobs, report = report_plan(recordings, lambda section: section.defaults(),include_run_exports=True,
+                               include_supplementary=True)
     report['root'] = str(tmp_path / 'reports')
     request = dict(data_root=str(tmp_path), output_root=str(tmp_path / 'normal-results'),
                    criteria=TrialFilter().to_dict(), font_percent=120, report=report,
@@ -135,11 +137,11 @@ def test_report_plan_and_queue_keep_one_frozen_report(report_request):
     lookup = {str(r.path): r for r in recordings}
     for job, category in zip(request['jobs'], request['report']['categories']):
         selected = [lookup[path] for path in job['recordings']]
-        if category == CATEGORIES[3]:
+        if category == CATEGORIES[4]:
             assert all(not r.online for r in selected)
-        elif category in CATEGORIES[4:6]:
-            assert all(r.online for r in selected)
-            assert all(r.task_mode == ('centerout' if category == CATEGORIES[4] else 'grid') for r in selected)
+    # Online behavior is summarized only by the BCI / joystick comparison: no X08 / S13 jobs.
+    assert not {job['section'] for job in request['jobs']} & {'x08', 's13'}
+    assert BEHAVIOR not in request['report']['categories']
     manager = TaskQueue(queue.Queue())
     added = manager.submit(request, None)
     assert len(added) == 1 and len(added[0].request['jobs']) == len(request['jobs'])
@@ -198,7 +200,8 @@ def test_report_cached_sources_copies_and_derivatives_preserve_originals(report_
     assert len(completed) == 1
     folder = Path(completed[0]['folder'])
     assert folder.name == '2026-11-04_from_2026-11-01_4runs_v1'
-    assert {p.name for p in folder.iterdir() if p.is_dir()} == set(CATEGORIES + SPATIAL_CATEGORIES)
+    # The fixture's recordings are not in run folders, so there is no BCI / joystick comparison (03).
+    assert {p.name for p in folder.iterdir() if p.is_dir()} == set(CATEGORIES + SPATIAL_CATEGORIES) - {BEHAVIOR}
     manifest = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     assert manifest['complete'] and not manifest['failures']
     assert manifest['run_count'] == 4 and manifest['recording_count'] == 4
@@ -208,14 +211,10 @@ def test_report_cached_sources_copies_and_derivatives_preserve_originals(report_
     assert len(copied) == len(sources)
     assert all(path.read_bytes() == original for path, original in sources.items())
     assert all(path.read_bytes() in sources.values() for path in copied)
-    assert (folder / CATEGORIES[3] / 'Velocity.png').is_file()
-    assert list((folder / CATEGORIES[1]).glob('*BGA_Chip_Layout_Mapping.png'))
-    assert not list((folder / CATEGORIES[1] / '补充计算图').glob('*BGA_Chip_Layout_Mapping.png'))
-    assert not list((folder / CATEGORIES[4]).glob('CO8_Behavior_Overview_*.png'))
-    assert list((folder / CATEGORIES[5]).glob('*_Grid_Behavior.png'))
-    assert list((folder / CATEGORIES[4]).glob('*Run_Rolling_BPS_Median_and_IQR.png'))
-    assert list((folder / CATEGORIES[4]).glob('*Run_Rolling_BPS_Peak.png'))
-    assert list((folder / CATEGORIES[5]).glob('*Run_Rolling_BPS_Summary.png'))
+    assert (folder / CATEGORIES[4] / 'Velocity.png').is_file()
+    assert not list((folder / CATEGORIES[1]).glob('*BGA_Chip_Layout_Mapping.png'))
+    assert list((folder / CATEGORIES[1] / SUPPLEMENTARY).glob('*BGA_Chip_Layout_Mapping.png'))
+    assert not (folder / BEHAVIOR / '在线脑控').exists() and not (folder / BEHAVIOR / '离线摇杆').exists()
     assert worker.run(request) == 0
     assert (folder.parent / (folder.name.removesuffix('_v1') + '_v2') / 'report.json').is_file()
     assert (folder / 'report.json').is_file()
@@ -237,11 +236,8 @@ def test_report_partial_failure_keeps_other_categories(report_request, monkeypat
     folder = Path(error['folder'])
     manifest = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     assert not manifest['complete'] and len(manifest['failures']) == 1
-    assert (folder / CATEGORIES[3] / 'Velocity.png').is_file()
-    assert list((folder / CATEGORIES[5]).glob('*_Grid_Behavior.png'))
-    assert list((folder / CATEGORIES[4]).glob('*Run_Rolling_BPS_Median_and_IQR.png'))
-    assert list((folder / CATEGORIES[4]).glob('*Run_Rolling_BPS_Peak.png'))
-    assert list((folder / CATEGORIES[5]).glob('*Run_Rolling_BPS_Summary.png'))
+    assert (folder / CATEGORIES[4] / 'Velocity.png').is_file()
+    assert list((folder / CATEGORIES[1] / SUPPLEMENTARY).glob('X01_*.png'))  # X01 kept despite the X02 failure
 
 
 def test_report_counts_multiple_xdf_in_one_run_once(tmp_path):
@@ -261,15 +257,15 @@ def test_summary_only_report_uses_cached_run_data_but_exports_no_run_figures(rep
     request,_=report_request
     seed_cache(request)
     request['report']['include_run_exports']=False
+    request['report']['include_supplementary']=False
     monkeypatch.setattr(worker,'get_session',lambda r:pytest.fail('summary must reuse valid full caches'))
     events=[]
     monkeypatch.setattr(worker,'emit',lambda event,**values:events.append(dict(event=event,**values)))
     assert worker.run(request)==0
     root=Path(next(e['folder'] for e in events if e['event']=='complete'))
     images=list(root.rglob('*.png'));assert images
-    assert all('summary_all_runs' in p.relative_to(root).parts for p in images)
+    assert not any({'summary_all_runs','summary_by_day',SUPPLEMENTARY} & set(p.relative_to(root).parts) for p in images)
     assert not list(root.rglob('runs'))
-    assert (root/'02_通道稳定性分析/BGA_daily_first_run').is_dir()
     manifest=json.loads((root/'report.json').read_text(encoding='utf-8'))
     assert manifest['include_run_exports'] is False
     assert all(not s['pngs'] for s in manifest['sources'] if s['section'] in ('s05','s14','s10','s13'))

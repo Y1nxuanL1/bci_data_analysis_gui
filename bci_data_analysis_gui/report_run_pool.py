@@ -1,8 +1,23 @@
-"""Immutable, checksummed per-run artifacts shared by independently selected reports."""
+"""Per-run artifacts shared by independently selected reports.
+
+Layout under the pool root (report/individual_runs):
+
+    计算/<YYYYMMDD>/<run folder>/<kind>/<signature>/   reusable computation: entry.json, result.json, data/
+    绘图/<YYYYMMDD>/<run folder>/<report category>/     every per-run figure, named like the report
+
+An artifact is a cache hit only when its computation files and its recorded figures in 绘图
+are all present and match their SHA-256. Missing or changed figures rebuild that artifact,
+so each report fills the gaps and skips everything already drawn.
+"""
 from contextlib import contextmanager
 from pathlib import Path
 import inspect,json,os,re,shutil,tempfile,time
 from . import storage
+
+COMPUTE = '计算'
+DRAWING = '绘图'
+FIGURE_SUFFIXES = ('.png', '.pdf', '.svg')
+FORMAT = 'report-run-pool-v2'
 
 
 def dependencies(*functions_or_paths):
@@ -36,41 +51,22 @@ def atomic_json(path,value):
     finally:temp.unlink(missing_ok=True)
 
 
-def run_label(run):
-    """A readable date + run, with task/control when the archive provides it."""
-    path=Path(str(run));names=[p.name for p in (path,*path.parents)]
-    date=next((n for n in names if re.fullmatch(r'20\d{6}|20\d{2}-\d{2}-\d{2}',n)),None)
-    if date and '-' not in date:date=f'{date[:4]}-{date[4:6]}-{date[6:]}'
-    from .core.catalog import RUN_PREFIX
-    match=next((m for n in names if (m:=RUN_PREFIX.match(n))),None)
-    if match:
-        number=match['number']+('-'+match['part'] if match['part'] else '')
-        extra=f'_{match["task"]}-{match["mode"]}'
-    else:
-        old=next((m for n in names if (m:=re.search(r'(?:^|_)run-(\d{1,3})(?:-([a-z])(?=[_-]))?',n,re.I))),None)
-        number=(f'{int(old[1]):03d}'+('-'+old[2] if old[2] else '')) if old else storage.slug(path.name,30)
-        task=next((t for t in ('CO8','Grid') if any(t.lower() in n.lower() or (t=='CO8' and 'center_out' in n.lower()) for n in names)),'')
-        extra='_'+task if task else ''
-    return f'{date or "undated"}_run-{number}{extra}'
-
-
-def artifact_group(kind):
-    if kind.startswith('section_'):return kind.removeprefix('section_').upper(),'analysis'
-    if kind.upper().startswith('S05'):return 'S05','depth_layout'
-    if kind.upper().startswith('S14'):return 'S14','depth_layout'
-    if kind.startswith('BGA'):return 'BGA','statistics' if kind.endswith('_data') else 'plots'
-    if kind.startswith('BPS_TTT'):return 'BPS_TTT','statistics' if kind.endswith('_data') else 'plots'
-    if kind=='grid_behavior':return 'S13','behavior'
-    return storage.slug(kind.upper(),30),'analysis'
-
-
-def artifact_location(root,kind,run,signature):
-    section,group=artifact_group(kind)
-    return Path(root)/section/run_label(run)/group/signature[:20]
+def run_location(run):
+    """(date, run folder name) of a run folder, a recording inside it, or a day folder."""
+    from .core.catalog import RUN_PREFIX, day_folder, run_folder
+    path=Path(str(run))
+    dated=lambda name:re.fullmatch(r'\d{8}|\d{4}-\d{2}-\d{2}|\d{4}',name)
+    folder=path if RUN_PREFIX.match(path.name) else run_folder(path)
+    day=path if dated(path.name) else day_folder(path)
+    date=day.name.replace('-','') if day else 'undated'
+    if folder is not None:name=folder.name
+    elif day is not None and day==path:name='_day'
+    else:name=storage.slug(path.stem if path.suffix else path.name,60)
+    return date,name
 
 
 def organize_artifact(folder):
-    """Images and their numeric inputs stay adjacent inside each immutable version."""
+    """Within a fresh artifact: figures under figures/, numeric files under data/."""
     folder=Path(folder);mapping={}
     for path in list(folder.rglob('*')):
         if not path.is_file() or path.name=='entry.json':continue
@@ -78,7 +74,7 @@ def organize_artifact(folder):
         if relative=='result.json' or suffix=='.md':target=relative
         elif relative=='data.json':target='data/calculation.json'
         elif relative.startswith('data/'):target=relative
-        elif suffix in ('.png','.pdf','.svg'):
+        elif suffix in FIGURE_SUFFIXES:
             target=relative if relative.startswith('figures/') else 'figures/'+relative
         else:target='data/'+relative
         mapping[relative]=target
@@ -100,17 +96,21 @@ def organize_artifact(folder):
     record_path=folder/'result.json'
     if record_path.exists():
         record=translate(json.loads(record_path.read_text(encoding='utf-8')))
-        record['digests']={relative:storage.file_digest(folder/relative) for relative in record['digests']}
+        # Figures move to 绘图; the computation copy indexes only the files it keeps.
+        record['digests']={relative:storage.file_digest(folder/relative) for relative in record['digests']
+                           if not relative.startswith('figures/')}
         atomic_json(record_path,record)
-    for path in sorted((p for p in folder.rglob('*') if p.is_dir()),key=lambda p:len(p.parts),reverse=True):
-        if not any(path.iterdir()):path.rmdir()
+    _remove_empty_dirs(folder)
     return mapping
+
+
+def _remove_empty_dirs(folder):
+    for path in sorted((p for p in Path(folder).rglob('*') if p.is_dir()),key=lambda p:len(p.parts),reverse=True):
+        if not any(path.iterdir()):path.rmdir()
 
 
 class RunPool:
     def __init__(self,root,*,refresh=False):
-        marker=Path(root).parent/'.individual_runs_migration.lock'
-        while marker.exists():time.sleep(.1)
         self.root=Path(root).resolve();self.root.mkdir(parents=True,exist_ok=True)
         self.events=[];self._validated={};self.refresh=refresh
 
@@ -134,62 +134,66 @@ class RunPool:
                 try:yield
                 finally:fcntl.flock(stream,fcntl.LOCK_UN)
 
-    def index_run(self,folder):
-        """Readable image/data index; indexes are not part of immutable artifacts."""
-        import html
-        from urllib.parse import quote
-        run=Path(folder).parent.parent
-        with self._lock('index_'+storage.fingerprint(str(run))):
-            variants=[]
-            for path in sorted(run.glob('*/*/entry.json')):
-                entry=json.loads(path.read_text(encoding='utf-8'));base=path.parent
-                files=[Path(p).as_posix() for p in entry['digests']]
-                variants.append(dict(kind=entry['kind'],signature=entry['signature'],folder=base.relative_to(run).as_posix(),
-                    figures=[p for p in files if Path(p).suffix=='.png'],data=[p for p in files if p.startswith('data/')]))
-            atomic_json(run/'index.json',dict(run=run.name,variants=variants))
-            body=['<!doctype html><meta charset="utf-8"><title>'+html.escape(run.name)+'</title>',
-                '<style>body{font:15px Microsoft YaHei,Arial;margin:28px;color:#17212b}img{max-width:320px;max-height:300px;object-fit:contain} .grid{display:flex;flex-wrap:wrap;gap:20px}.item{max-width:340px;overflow-wrap:anywhere}a{color:#1763a0}details{margin:20px 0}li{margin:5px}</style>',
-                '<h1>'+html.escape(run.name)+'</h1><p>图片与生成数据按版本保存。PNG 可直接预览；CSV/JSON 为计算数据，entry.json 记录输入、参数和校验信息。</p>']
-            for v in variants:
-                prefix=v['folder']+'/'
-                def link(p,label):return '<a href="'+quote(prefix+p,safe='/')+'">'+html.escape(label)+'</a>'
-                body.append('<details open><summary><b>'+html.escape(v['kind'])+'</b> · '+v['signature'][:12]+'</summary><p>'+link('entry.json','输入和参数')+'</p>')
-                body.append('<details><summary>生成数据</summary><ul>'+''.join('<li>'+link(p,p)+'</li>' for p in v['data'])+'</ul></details><div class="grid">')
-                for p in v['figures']:
-                    stem=Path(p).stem
-                    matched=[d for d in v['data'] if Path(d).suffix=='.csv' and Path(d).stem.startswith(stem)]
-                    if not matched:matched=[d for d in v['data'] if Path(d).suffix in ('.csv','.json') and not d.endswith('.figure.json')]
-                    body.append('<div class="item">'+link(p,'查看原图')+'<br><a href="'+quote(prefix+p,safe='/')+'"><img loading="lazy" src="'+quote(prefix+p,safe='/')+'"></a><p>'+html.escape(stem)+'</p>'+''.join(link(d,'数据：'+Path(d).name)+'<br>' for d in matched)+'</div>')
-                body.append('</div></details>')
-            text='\n'.join(body)
-            target=run/'index.html'
-            if not target.exists() or target.read_text(encoding='utf-8')!=text:target.write_text(text,encoding='utf-8')
+    def location(self,kind,run,signature):
+        date,name=run_location(run)
+        return self.root/COMPUTE/date/name/storage.slug(kind,40)/signature[:20]
+
+    def drawing_folder(self,run,category):
+        date,name=run_location(run)
+        return self.root/DRAWING/date/name/Path(category)
+
+    def _check(self,path,digest):
+        stat=path.stat();key=(str(path),stat.st_size,stat.st_mtime_ns)
+        if self._validated.get(key)!=digest:
+            if storage.file_digest(path)!=digest:return False
+            self._validated[key]=digest
+        return True
 
     def _valid(self,folder):
         try:
             manifest=json.loads((folder/'entry.json').read_text(encoding='utf-8'))
-            if manifest['signature'][:20]!=folder.name:return False
+            if manifest.get('format')!=FORMAT or manifest['signature'][:20]!=folder.name:return False
             for relative,digest in manifest['digests'].items():
                 path=folder/relative
-                if not path.resolve().is_relative_to(folder.resolve()):return False
-                stat=path.stat();key=(str(path),stat.st_size,stat.st_mtime_ns)
-                if self._validated.get(key)!=digest:
-                    if storage.file_digest(path)!=digest:return False
-                    self._validated[key]=digest
+                if not path.resolve().is_relative_to(folder.resolve()) or not self._check(path,digest):return False
+            for relative,figure in manifest.get('figures',{}).items():
+                path=self.root/figure['path']
+                if not path.resolve().is_relative_to(self.root/DRAWING) or not self._check(path,figure['sha256']):return False
             return bool(manifest['digests'])
         except (OSError,ValueError,KeyError):return False
 
+    def _identity(self,kind,run,inputs):
+        identity=dict(format=FORMAT,kind=kind,run=str(run),inputs=storage.jsonable(inputs))
+        return identity,storage.fingerprint(identity)
+
     def lookup(self,kind,run,inputs):
         if self.refresh:return None
-        identity=dict(format='report-run-pool-v1',kind=kind,run=str(run),inputs=storage.jsonable(inputs))
-        signature=storage.fingerprint(identity)
-        folder=artifact_location(self.root,kind,run,signature)
+        _,signature=self._identity(kind,run,inputs)
+        folder=self.location(kind,run,signature)
         return folder if self._valid(folder) else None
 
-    def get(self,kind,run,inputs,build):
-        identity=dict(format='report-run-pool-v1',kind=kind,run=str(run),inputs=storage.jsonable(inputs))
-        signature=storage.fingerprint(identity)
-        folder=artifact_location(self.root,kind,run,signature);parent=folder.parent
+    def _draw(self,temp,run,category,stem):
+        """Move the fresh artifact's figures to 绘图, replacing (not rewriting) older files."""
+        target=self.drawing_folder(run,category);figures={}
+        source=temp/'figures'
+        if not source.is_dir():return figures
+        for path in sorted(p for p in source.rglob('*') if p.is_file()):
+            relative=path.relative_to(temp).as_posix()
+            name='_'.join(path.relative_to(source).parts)
+            destination=target/(f'{stem}_{name}' if stem else name)
+            destination.parent.mkdir(parents=True,exist_ok=True)
+            # Reports hard-link drawings; unlinking first leaves their copies untouched.
+            destination.unlink(missing_ok=True)
+            path.rename(destination)
+            figures[relative]=dict(path=destination.relative_to(self.root).as_posix(),sha256=storage.file_digest(destination))
+        shutil.rmtree(source)
+        return figures
+
+    def get(self,kind,run,inputs,build,*,figures=None,stem=None):
+        """figures: report category whose 绘图 folder receives this artifact's figures.
+        stem: file-name prefix separating several recordings of one run."""
+        identity,signature=self._identity(kind,run,inputs)
+        folder=self.location(kind,run,signature);parent=folder.parent
         with self._lock(signature):
             hit=not self.refresh and self._valid(folder)
             if not hit:
@@ -200,8 +204,9 @@ class RunPool:
                     # Python cache preserves NaN; it must never turn missing observations into zero.
                     (temp/'data.json').write_text(json.dumps(data,ensure_ascii=False,allow_nan=True,default=storage.jsonable),encoding='utf-8')
                     organize_artifact(temp)
-                    digests={str(p.relative_to(temp)):storage.file_digest(p) for p in temp.rglob('*') if p.is_file()}
-                    (temp/'entry.json').write_text(json.dumps(dict(identity,signature=signature,digests=digests),ensure_ascii=False,indent=2),encoding='utf-8')
+                    drawn=self._draw(temp,run,figures or 'figures',stem)
+                    digests={p.relative_to(temp).as_posix():storage.file_digest(p) for p in temp.rglob('*') if p.is_file()}
+                    (temp/'entry.json').write_text(json.dumps(dict(identity,signature=signature,digests=digests,figures=drawn),ensure_ascii=False,indent=2),encoding='utf-8')
                     if folder.exists():
                         assert folder.resolve().is_relative_to(self.root)
                         shutil.rmtree(folder)
@@ -210,22 +215,30 @@ class RunPool:
                     if temp.exists():shutil.rmtree(temp)
             data=json.loads((folder/'data/calculation.json').read_text(encoding='utf-8'))
         self.events.append(dict(kind=kind,run=str(run),signature=signature,folder=str(folder),cached=hit))
-        self.index_run(folder)
         return data,folder,hit
 
+    def figure_paths(self,folder):
+        """Original artifact path (e.g. figures/x.png) → its drawing in 绘图."""
+        manifest=json.loads((Path(folder)/'entry.json').read_text(encoding='utf-8'))
+        return {relative:self.root/figure['path'] for relative,figure in manifest.get('figures',{}).items()}
+
     def publish(self,folder,target,extensions=None):
+        """Hard-link an artifact's data files and drawings into a report folder."""
         manifest=json.loads((Path(folder)/'entry.json').read_text(encoding='utf-8'));paths=[]
-        for relative in manifest['digests']:
-            if relative.replace('\\','/')=='data/calculation.json':continue
+        sources=[(relative,Path(folder)/relative) for relative in manifest['digests']]
+        sources+=[(relative,self.root/figure['path']) for relative,figure in manifest.get('figures',{}).items()]
+        for relative,source in sources:
+            if relative.replace('\\','/') in ('data/calculation.json','result.json'):continue
             if extensions and Path(relative).suffix not in extensions:continue
             parts=Path(relative).parts
             published=Path(*parts[1:]) if parts[0] in ('figures','data') else Path(relative)
             path=Path(target)/published
-            mode=link_file(Path(folder)/relative,path);paths.append(path)
+            mode=link_file(source,path);paths.append(path)
             if mode=='copy':self.events.append(dict(kind='copy_fallback',target=str(path)))
         return paths
 
-    def section(self,entry):
+    def section(self,entry,category):
+        """Pool a single-run section result: tables to 计算, figures to 绘图/<category>."""
         record=entry['record'];source=Path(entry['folder']);run=entry['job']['recordings'][0]
         def build(folder):
             for relative in [*record['digests'],'result.json']:
@@ -233,10 +246,13 @@ class RunPool:
                     raise ValueError(f'Cached section file failed integrity check: {source/relative}')
                 link_file(source/relative,folder/relative)
             return dict(original_folder=str(source),section=record['section'],signature=record['signature'])
-        _,folder,hit=self.get('section_'+entry['job']['section'],run,dict(signature=record['signature']),build)
+        stem=Path(run).stem if Path(run).suffix else None
+        _,folder,hit=self.get('section_'+entry['job']['section'],run,dict(signature=record['signature']),build,
+                              figures=category,stem=stem)
         return folder
 
     def manifest(self):
         return dict(root=str(self.root),hits=sum(bool(e.get('cached')) for e in self.events),
                     misses=sum(e.get('cached') is False for e in self.events),entries=self.events,
-                    storage='Immutable signature folders; reports hard-link pool artifacts on the same volume, copy only when hard links are unavailable.')
+                    layout=f'{COMPUTE}/<date>/<run>/<kind>/<signature> for computation; {DRAWING}/<date>/<run>/<category> for figures',
+                    storage='Reports hard-link pool files on the same volume and copy only when hard links are unavailable.')

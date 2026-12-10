@@ -99,11 +99,15 @@ def test_run_export_switch_preserves_summary_numbers(tmp_path,monkeypatch):
     for include in (False,True):
         out=tmp_path/str(include);out.mkdir()
         meta=module.render_report_spatial(out,entries,dict(recordings=[dict(path=f"run{i}.xdf", date="2026-11-18", run_group=f"run{i}") for i in range(2)],include_run_exports=include),100,lambda *a,**k:None)
-        data.append(storage.read_table(out/SPATIAL_CATEGORIES[0]/'summary_all_runs/channel_tuning_statistics.csv',limit=2000))
-        assert 'S05_mean_electrode.png' in {Path(p).name for p in meta['pngs']}
-        assert all('S05_median' not in p for p in meta['pngs'])
+        data.append(storage.read_table(out/SPATIAL_CATEGORIES[0]/'channel_tuning_statistics.csv',limit=2000))
+        names={Path(p).relative_to(SPATIAL_CATEGORIES[0]).as_posix() for p in meta['pngs'] if 'runs' not in Path(p).parts}
+        for stat in ('mean','median'):
+            for tag in ('electrode','electrode_7shank','depth','depth_7shank'):
+                assert f'{stat}/{tag}/00_all_runs_S05_{stat}_{tag}.png' in names
+                assert f'{stat}/{tag}/2026-11-18_S05_{stat}_{tag}.png' in names
+        assert len(names)==16
+        assert (out/SPATIAL_CATEGORIES[0]/'每日数据/2026-11-18_channel_statistics.csv').is_file()
         assert bool(list(out.rglob('runs')))==include
-        if not include:assert all('summary_all_runs' in p or 'summary_by_day' in p for p in meta['pngs'])
     assert data[0]==data[1]
     assert float(data[0][0]['tuning_mean'])==.5
 

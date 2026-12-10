@@ -1,8 +1,10 @@
 import csv,json
+from pathlib import Path
 from datetime import datetime,timedelta
 import pytest
 from bci_data_analysis_gui.control_comparison import discover,collect,source_signature
 from bci_data_analysis_gui.report_run_pool import RunPool
+from bci_data_analysis_gui.report_layout import BEHAVIOR, SUPPLEMENTARY
 
 def make_run(root,day,number,bci=False,seconds=10):
     folder=root/day/f'run-{number:03d}-Grid-test';folder.mkdir(parents=True)
@@ -202,11 +204,9 @@ def test_report_variants_cover_each_behavior_category(tmp_path, monkeypatch):
     with report_run_axes([]):
         variants = cc.export_report_variants(rows, tmp_path, 100, samples=samples)
     assert list(variants) == ['Dwell_0p01s', 'BCI_Assist_Off', 'Dwell_0p01s_BCI_Assist_Off']
-    for variant, online_count in zip(variants.values(), (2, 2, 1), strict=True):
+    for variant, count in zip(variants.values(), (6, 6, 4), strict=True):
         paths = variant['pngs']
-        assert {category[:2] for category in paths} == {'05', '06', '09', '10', '11'}
-        for category, figures in paths.items():
-            if category[:2] in {'05', '06', '09', '10'}:
-                assert counts[figures[0]] == (online_count if category[:2] in {'05', '06'} else 1)
-            else:
-                assert len(figures) == 3
+        figures, = paths.values()
+        assert list(paths) == [BEHAVIOR] and len(figures) == 3
+        assert all(Path(f).parent == Path(BEHAVIOR, SUPPLEMENTARY) for f in figures)
+        assert counts[figures[0]] == count  # all-runs comparison: one box per kept run

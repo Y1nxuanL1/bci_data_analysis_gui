@@ -5,7 +5,7 @@ import numpy as np
 from bci_data_analysis_gui.report_run_pool import RunPool,file_inputs
 
 
-def test_section_layout_preserves_original_and_indexes_plot_data(tmp_path):
+def test_section_splits_computation_and_drawings_by_date_and_run(tmp_path):
     from bci_data_analysis_gui import storage
     source=tmp_path/'source';(source/'tables').mkdir(parents=True);(source/'figures').mkdir()
     (source/'tables/channels.csv').write_text('channel,value\n0,3\n')
@@ -14,16 +14,30 @@ def test_section_layout_preserves_original_and_indexes_plot_data(tmp_path):
                 figures=['figures/tuning.png'],digests={p:storage.file_digest(source/p) for p in ('tables/channels.csv','figures/tuning.png')})
     original=json.dumps(record);(source/'result.json').write_text(original,encoding='utf-8')
     pool=RunPool(tmp_path/'individual_runs')
-    entry=pool.section(dict(folder=str(source),record=record,job=dict(section='s05',recordings=[str(tmp_path/'20261120/run-001-Grid-offline/input.xdf')])))
-    assert entry.relative_to(pool.root).parts[:3]==('S05','2026-11-20_run-001_Grid-offline','analysis')
+    job=dict(section='s05',recordings=[str(tmp_path/'20261120/run-001-Grid-offline/xdf/rec-001-spike.xdf')])
+    entry=pool.section(dict(folder=str(source),record=record,job=job),'06_方向调谐_S05')
+    assert entry.relative_to(pool.root).parts[:4]==('计算','20261120','run-001-Grid-offline','section_s05')
     updated=json.loads((entry/'result.json').read_text(encoding='utf-8'))
     assert updated['tables']['channels']=='data/tables/channels.csv'
+    assert not list(entry.rglob('*.png'))
+    drawing=pool.root/'绘图/20261120/run-001-Grid-offline/06_方向调谐_S05/rec-001-spike_tuning.png'
+    assert pool.figure_paths(entry)=={'figures/tuning.png':drawing} and drawing.read_bytes()==b'plot'
     assert (source/'result.json').read_text(encoding='utf-8')==original
     assert pool._valid(entry)
-    index=json.loads((entry.parent.parent/'index.json').read_text(encoding='utf-8'))
-    assert index['variants'][0]['figures']==['figures/tuning.png']
-    assert 'data/tables/channels.csv' in index['variants'][0]['data']
-    assert (entry.parent.parent/'index.html').is_file()
+
+
+def test_missing_drawing_is_redrawn_and_existing_drawings_are_skipped(tmp_path):
+    pool=RunPool(tmp_path/'individual_runs');calls=[]
+    run=str(tmp_path/'20261209/run-002-Grid-online')
+    def build(folder):calls.append(1);(folder/'plot.png').write_bytes(b'drawn');(folder/'values.csv').write_text('x,1');return {}
+    _,entry,hit=pool.get('BPS_TTT_figures',run,{'source':'a'},build,figures='03_BPS_TTT行为分析/在线脑控',stem='BPS_TTT')
+    drawing=pool.root/'绘图/20261209/run-002-Grid-online/03_BPS_TTT行为分析/在线脑控/BPS_TTT_plot.png'
+    assert not hit and drawing.is_file() and (entry/'data/values.csv').is_file()
+    _,_,hit=pool.get('BPS_TTT_figures',run,{'source':'a'},build,figures='03_BPS_TTT行为分析/在线脑控',stem='BPS_TTT')
+    assert hit and len(calls)==1
+    drawing.unlink()
+    _,_,hit=pool.get('BPS_TTT_figures',run,{'source':'a'},build,figures='03_BPS_TTT行为分析/在线脑控',stem='BPS_TTT')
+    assert not hit and len(calls)==2 and drawing.read_bytes()==b'drawn'
 
 
 def test_pool_reuses_valid_artifacts_and_reports_share_storage(tmp_path):
@@ -46,7 +60,7 @@ def test_pool_reuses_valid_artifacts_and_reports_share_storage(tmp_path):
     def rebuild(folder):(folder/'plot.png').write_bytes(b'rebuilt');return {}
     forced.get('BGA','run-001',{'source':'a'},rebuild)
     assert first.read_bytes()==b'original'
-    assert (entry/'figures/plot.png').read_bytes()==b'rebuilt'
+    assert pool.figure_paths(entry)['figures/plot.png'].read_bytes()==b'rebuilt'
 
 
 def test_pool_rebuilds_corruption_and_source_edits_change_key(tmp_path):
@@ -62,11 +76,9 @@ def test_pool_rebuilds_corruption_and_source_edits_change_key(tmp_path):
     assert not hit and new!=entry
 
 
-def test_behavior_pool_reuses_data_in_summary_only_mode(tmp_path,monkeypatch):
-    from matplotlib.figure import Figure
-    from bci_data_analysis_gui import report_behavior as module
+def test_behavior_pool_reuses_run_data_across_reports(tmp_path,monkeypatch):
+    from bci_data_analysis_gui.control_comparison import collect
     from bci_data_analysis_gui.core import behavior
-    monkeypatch.setattr(Figure,'savefig',lambda *a,**k:None)
     run=tmp_path/'20261120/run-001-Grid-offline';run.mkdir(parents=True)
     (run/'task_config.json').write_text(json.dumps({'GRID_TASK':{'GRID_ROWS':8,'GRID_COLS':8}}))
     start=datetime(2026,11,20)
@@ -79,10 +91,10 @@ def test_behavior_pool_reuses_data_in_summary_only_mode(tmp_path,monkeypatch):
     for i in range(2):
         if i:monkeypatch.setattr(behavior,'_from_csv',lambda *a,**k:(_ for _ in ()).throw(AssertionError('must reuse cached run data')))
         work=tmp_path/f'report{i}';work.mkdir();pool=RunPool(tmp_path/'pool')
-        result=module.render_offline_behavior(work,[str(run)],100,lambda *a,**k:None,include_runs=False,pool=pool)
-        assert result['runs'][0]['rt_median_s']==10
+        row,=collect([run],pool)['rows']
+        assert row['rt_median_s']==10
         assert pool.events[0]['cached']==bool(i)
-        assert not list(work.rglob('runs'))
+        assert pool.events[0]['folder'].startswith(str(pool.root/'计算'/'20261120'/'run-001-Grid-offline'))
 
 
 def test_bga_pool_skips_both_xdf_loading_and_drawing_on_second_report(tmp_path,monkeypatch):
@@ -105,6 +117,29 @@ def test_bga_pool_skips_both_xdf_loading_and_drawing_on_second_report(tmp_path,m
         assert result['days'][0]['transmitted_channels']==3
         outputs.append(work/result['days'][0]['files']['png'])
     assert os.path.samefile(*outputs)
+
+
+def test_bga_draws_only_last_day_first_filtered_run(tmp_path,monkeypatch):
+    from matplotlib.figure import Figure
+    from bci_data_analysis_gui import report_bga as module
+    from bci_data_analysis_gui.report_layout import CATEGORIES
+    paths=[]
+    for day,run in (('20261208','run-001-Grid-offline'),('20261209','run-001-Grid-offline'),('20261209','run-002-Grid-online')):
+        folder=tmp_path/day/run;folder.mkdir(parents=True);(folder/'rec.xdf').write_bytes(b'test');paths.append(folder/'rec.xdf')
+    layout=dict(source=str(tmp_path/'layout.xlsx'),bga_position=np.column_stack([np.arange(1024)%30+1,np.arange(1024)//30+1]),position=np.column_stack([np.arange(1024)//8,np.arange(1024)%8]))
+    (tmp_path/'layout.xlsx').write_bytes(b'layout')
+    monkeypatch.setattr(module,'read_layout',lambda *a:layout)
+    stream={'info':{'desc':[{'channel_ids':['1,4,8']}]},'time_series':np.array([[0,1,3]]),'time_stamps':[1.]}
+    monkeypatch.setattr(module,'load_streams',lambda p:({'spike_counts':stream},[]))
+    monkeypatch.setattr(Figure,'savefig',lambda self,path,**k:Path(path).write_bytes(b'figure'))
+    # run-001 of the last day did not pass the trial filter: only run-002 is in the selection.
+    report=dict(recordings=[{'path':str(paths[0])},{'path':str(paths[2])}],run_filter={})
+    work=tmp_path/'report';work.mkdir()
+    result=module.render_daily_bga(work,report)
+    day,=result['days']
+    assert day['date']=='20261209' and Path(day['run_folder']).name=='run-002-Grid-online'
+    assert sorted(p.name for p in (work/CATEGORIES[1]).iterdir())==sorted(
+        [f'BGA_20261209_first_run.{e}' for e in ('csv','pdf','png','svg')]+[f'Shank_20261209_first_run.{e}' for e in ('pdf','png','svg')])
 
 
 def test_spatial_pool_reuses_run_plots_and_invalidates_only_changed_run(tmp_path,monkeypatch):
