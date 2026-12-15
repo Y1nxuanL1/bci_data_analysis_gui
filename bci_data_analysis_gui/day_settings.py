@@ -324,7 +324,8 @@ def settings_figure(rows, title):
     return fig
 
 
-def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_00_Day_Settings'):
+def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_00_Day_Settings', name=None):
+    """name: file stem (default <prefix>_<day folder name>)."""
     from .core import style
 
     style.apply()
@@ -335,7 +336,7 @@ def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_
     with rolling_bps.report_sampling():
         rows = day_rows(day_folder, data_root)
     date = day_folder.name
-    stem = destination / f'{prefix}_{date}'
+    stem = destination / (name or f'{prefix}_{date}')
     with stem.with_suffix('.csv').open('w', encoding='utf-8-sig', newline='') as handle:
         writer = csv.DictWriter(handle, fieldnames=[*COLUMNS, '数据文件夹'])
         writer.writeheader()

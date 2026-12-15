@@ -98,7 +98,13 @@ def test_run_export_switch_preserves_summary_numbers(tmp_path,monkeypatch):
     data=[]
     for include in (False,True):
         out=tmp_path/str(include);out.mkdir()
-        meta=module.render_report_spatial(out,entries,dict(recordings=[dict(path=f"run{i}.xdf", date="2026-11-18", run_group=f"run{i}") for i in range(2)],include_run_exports=include),100,lambda *a,**k:None)
+        drawings=None
+        if include:
+            from bci_data_analysis_gui.report_drawings import Drawings
+            drawings=Drawings(tmp_path/'pool',100)
+            monkeypatch.setattr(Drawings,'image',lambda self,fig,**kwargs:None)
+            monkeypatch.setattr(Drawings,'save',lambda self,path,rows:Path(path).write_bytes(b'figure'))
+        meta=module.render_report_spatial(out,entries,dict(recordings=[dict(path=f"run{i}.xdf", date="2026-11-18", run_group=f"run{i}", label=f"run{i}") for i in range(2)]),100,lambda *a,**k:None,drawings=drawings)
         data.append(storage.read_table(out/SPATIAL_CATEGORIES[0]/'channel_tuning_statistics.csv',limit=2000))
         names={Path(p).relative_to(SPATIAL_CATEGORIES[0]).as_posix() for p in meta['pngs'] if 'runs' not in Path(p).parts}
         for stat in ('mean','median'):
@@ -107,7 +113,8 @@ def test_run_export_switch_preserves_summary_numbers(tmp_path,monkeypatch):
                 assert f'{stat}/{tag}/2026-11-18_S05_{stat}_{tag}.png' in names
         assert len(names)==16
         assert (out/SPATIAL_CATEGORIES[0]/'每日数据/2026-11-18_channel_statistics.csv').is_file()
-        assert bool(list(out.rglob('runs')))==include
+        assert not list(out.rglob('runs'))
+        assert (drawings is not None and len(list(drawings.root.rglob('*.png')))==3)==include
     assert data[0]==data[1]
     assert float(data[0][0]['tuning_mean'])==.5
 

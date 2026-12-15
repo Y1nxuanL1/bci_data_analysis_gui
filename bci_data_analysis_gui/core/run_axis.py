@@ -11,7 +11,7 @@ from matplotlib.transforms import Bbox
 
 _recordings = ContextVar('report_run_axis_recordings', default=None)
 _lag_by_run = ContextVar('report_run_axis_lag_by_run', default=None)
-RUN_AXIS_VERSION = 'run-config-table-v2'
+RUN_AXIS_VERSION = 'run-config-table-v3'
 ONLINE_LAG_LABEL = '解码延迟'
 
 
@@ -79,6 +79,9 @@ def run_columns(rows):
         task = row.get('task', '—')
         online = row.get('online')
         control = '脑控' if online is True else '摇杆' if online is False else '—'
+        if online is True and bc == '×0':
+            # BCI speed 0 (CONTROL.BCI_ASSIST_ONLY or a zero scale): assist alone moves the cursor.
+            control = '纯辅助'
         cells.append([run, task, control, cursor, bc if online is True else '—', dwell, following,
                       nearby, assist, *(row.get(key) or '—' for key, _ in extra)])
     if lags := lag_cells(rows):

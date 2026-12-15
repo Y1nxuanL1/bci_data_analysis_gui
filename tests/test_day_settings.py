@@ -98,3 +98,38 @@ def test_one_click_report_exports_the_last_day(tmp_path):
     assert result['files'] == [f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.png',
                                f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.csv']
     assert all((work / path).is_file() for path in result['files'])
+
+
+def test_assist_only_flag_sets_bci_speed_to_zero(tmp_path):
+    from bci_data_analysis_gui.core.run_config import config_tags, naming_config
+
+    folder = make_run(tmp_path / DAY, 'run-008-Grid-online', bci=True, started='10:00:00', trials=60)
+    config = json.loads((folder / 'task_config.json').read_text(encoding='utf-8'))
+    # As saved on 2026-12-10: assist only, decoder off, BCI_VELOCITY_SCALE still recorded as 1.0.
+    config['CONTROL'].update(BCI_ASSIST_ONLY=True, BCI_VELOCITY_SCALE=1.0,
+                             BCI_TARGET_ASSIST_ENABLED=True, BCI_TARGET_ASSIST_SPEED=400.0)
+    (folder / 'task_config.json').write_text(json.dumps(config), encoding='utf-8')
+    fields = naming_config(config)
+    assert fields['bci_velocity_scale'] == 0 and fields['bci_assist_only'] is True
+    assert not any(tag.startswith('bc') for tag in config_tags(config, 'grid', True))
+    row, = day_rows(tmp_path / DAY)
+    assert (row['控制方式'], row['脑控速度'], row['辅助速度']) == ('纯辅助', '×0', '400')
+    config['CONTROL']['BCI_ASSIST_ONLY'] = False
+    assert naming_config(config)['bci_velocity_scale'] == 1.0
+
+
+def test_run_axis_table_labels_zero_bci_speed_as_pure_assist(tmp_path):
+    from bci_data_analysis_gui.core.run_axis import run_columns
+
+    folders = {}
+    for name, flags in (('run-007-Grid-online', {}), ('run-008-Grid-online', {'BCI_ASSIST_ONLY': True})):
+        folder = make_run(tmp_path / DAY, name, bci=True, started='10:00:00', trials=60)
+        config = json.loads((folder / 'task_config.json').read_text(encoding='utf-8'))
+        config['CONTROL'].update(flags)
+        (folder / 'task_config.json').write_text(json.dumps(config), encoding='utf-8')
+        folders[name] = folder
+    rows = [dict(date='2026-12-01', run=name[4:7], run_key=str(folder), task='Grid', online=True)
+            for name, folder in folders.items()]
+    fields, cells = run_columns(rows)
+    control, speed = fields.index('控制方式') - 1, fields.index('脑控速度') - 1  # cells omit 日期
+    assert [(c[control], c[speed]) for c in cells] == [('脑控', '×2'), ('纯辅助', '×0')]

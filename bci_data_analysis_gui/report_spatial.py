@@ -74,7 +74,7 @@ def sites_figure(layout,depths,values,title,*,depth=True,seven=False,limits=(0,1
     max_distance = float(np.max(layout['axial_distance_um'])) if axial else 8500
     fig=Figure(figsize=(max(8.27, .13*max(map(len,title.splitlines()))),11.69));ax=fig.add_axes([.12,.10,.68,.79]);ax.set_facecolor('#d6d4cf')
     cmap=colormaps['hot_r'].with_extremes(bad='#d6d4cf');norm=Normalize(*limits)
-    if tuning=='run':cmap=ListedColormap(['white','#c92929','#badfea']).with_extremes(bad='#d6d4cf');norm=BoundaryNorm([-.5,.5,1.5,2.5],3)
+    if tuning=='run':cmap=ListedColormap(['white','#c92929']).with_extremes(bad='#d6d4cf');norm=BoundaryNorm([-.5,.5,1.5],2)
     if tuning=='median':cmap=ListedColormap(['white','#efaa32','#c92929']).with_extremes(bad='#d6d4cf');norm=BoundaryNorm([-.25,.25,.75,1.25],3)
     inv={(int(r),int(c)):ch for ch,(r,c) in enumerate(layout['position'])}
     for col in range(1 if seven else 0,8):
@@ -87,8 +87,8 @@ def sites_figure(layout,depths,values,title,*,depth=True,seven=False,limits=(0,1
     fig.suptitle(title+(' | 7shank' if seven else ''),fontsize=12,y=.905,va="bottom")
     cax=fig.add_axes([.84,.12,.025,.77])
     if tuning in ('run','median'):
-        ticks=[0,1,2] if tuning=='run' else [0,.5,1];bar=fig.colorbar(image,cax=cax,ticks=ticks)
-        bar.ax.set_yticklabels(['Not significant','Tuned','Not tested'] if tuning=='run' else ['0','0.5','1'],fontsize=8)
+        ticks=[0,1] if tuning=='run' else [0,.5,1];bar=fig.colorbar(image,cax=cax,ticks=ticks)
+        bar.ax.set_yticklabels(['Not significant','Tuned'] if tuning=='run' else ['0','0.5','1'],fontsize=8)
     else:
         fig.colorbar(image,cax=cax,label=unit)
     add_missing_sites_key(cax, '#d6d4cf')
@@ -112,7 +112,8 @@ def profile_figure(bins,title,*,axial=False):
     fig.suptitle(title,fontsize=12)
     return fig
 
-def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
+def render_report_spatial(work,entries,report,font_percent,send,*,drawings=None):
+    """drawings: report_drawings.Drawings for the 06/07 单日图 (by_runs / by_days)."""
     from .report_layout import SPATIAL_CATEGORIES
     relevant=[e for e in entries if e['job']['section'] in ('s05','s14') and any(t in e['record'].get('tables',{}) for t in ('anova_channels','channel_weights'))]
     if not relevant:return dict(status='no spatial tables')
@@ -123,7 +124,7 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
     depth_source = layout['source'] if axial else str(depth_path)
     depth_sha256 = storage.file_digest(depth_source)
     profile_stop = (int(np.max(layout['axial_distance_um'])) // 100 + 1) * 100 if axial else 8300
-    exported=[];runs={'s05':[],'s14':[]}
+    exported=[];runs={'s05':[],'s14':[]};per_run=[];daily_stats={}
     daily = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     by_path = {str(Path(r['path'])): r for r in report['recordings']}
     weight_entries=[e for e in relevant if e['job']['section']=='s14']
@@ -143,29 +144,10 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
         for ext in ('png','pdf'):fig.savefig(folder/f'{name}.{ext}',dpi=220,bbox_inches='tight',facecolor='white')
         fig.clear()
         if folder.is_relative_to(work):exported.append(str((folder/f'{name}.png').relative_to(work)))
-    def render_run(folder,sid,rows,label):
-        folder.mkdir(parents=True,exist_ok=True)
-        write(folder/'channels_with_depth.csv',rows)
-        if sid=='s05':
-            values=np.full(1024,np.nan)
-            for r in rows:values[r['channel_0based']]=r['tuning'] if is_true(r.get('tested',True)) else 2
-            for depth,seven,tag in [(False,False,'electrode'),(True,False,'depth'),(True,True,'depth_7shank')]:
-                save(sites_figure(layout,depths,values,'S05 direction tuning · '+label,depth=depth,seven=seven,tuning='run'),folder,'S05_tuning_'+tag)
-        else:
-            for k in ('vx','vy','norm'):
-                values=np.full(1024,np.nan)
-                for r in rows:
-                    if is_true(r.get('transmitted',True)):values[r['channel_0based']]=r[k]
-                for seven in (False,True):save(sites_figure(layout,depths,values,f'{k} weighting · {label}',seven=seven,limits=(0,25),unit=weight_unit),folder,f'S14_{k}_depth'+('_7shank' if seven else ''))
-            for seven in (False,True):
-                bins=depth_bins(rows,('vx','vy','norm','event_hz'),seven,stop=profile_stop);tag='_7shank' if seven else '';write(folder/f'depth_profiles{tag}.csv',bins)
-                save(profile_figure(bins,label+(' | 7shank' if seven else ''),axial=axial),folder,'S14_depth_profiles'+tag)
-        return {}
     for entry in relevant:
         sid=entry['job']['section'];table='anova_channels' if sid=='s05' else 'channel_weights';rows=storage.read_table(Path(entry['folder'])/entry['record']['tables'][table],limit=2000)
         if not rows:continue
         label=entry['record']['summary'].get('recording') or Path(entry['job']['recordings'][0]).stem
-        folder=work/SPATIAL_CATEGORIES[0 if sid=='s05' else 1]/'runs'/storage.slug(label)
         for r in rows:
             ch=int(r.get('channel_0based',int(r.get('electrode',1))-1));a,b=map(int,layout['position'][ch]);r.update(channel_0based=ch,shank=b+1,elec_index=a+1,depth_um=depths[ch]['depth_um'])
             if sid=='s05':r['tuning']=float(is_true(r['significant']))
@@ -174,19 +156,7 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
         runs[sid].append(rows)
         rec = by_path[str(Path(entry['job']['recordings'][0]))]
         daily[sid][rec['date']][rec.get('run_group') or rec['path']].append(rows)
-        include_runs=report.get('include_run_exports',False)
-        if pool:
-            # Every run is drawn once into individual_runs/绘图; the report links them only on request.
-            from .report_run_pool import dependencies
-            inputs=dict(table_sha256=storage.file_digest(Path(entry['folder'])/entry['record']['tables'][table]),
-                layout_sha256=storage.file_digest(layout['source']),depth_sha256=depth_sha256,label=label,unit=weight_unit,
-                code=dependencies(render_run,sites_figure,profile_figure,depth_bins,number,is_true,Path(__file__).parent/'core/style.py'))
-            recording=entry['job']['recordings'][0]
-            _,bundle,hit=pool.get(sid.upper()+'_spatial',recording,inputs,lambda p:render_run(p,sid,rows,label),
-                                  figures=SPATIAL_CATEGORIES[0 if sid=='s05' else 1],stem=Path(recording).stem)
-            if include_runs:exported.extend(str(p.relative_to(work)) for p in pool.publish(bundle,folder) if p.suffix=='.png')
-            send('message',message=f'{sid.upper()} 深度图 {"缓存复用" if hit else "首次生成"}: {label}')
-        elif include_runs:render_run(folder,sid,rows,label)
+        per_run.append((sid,rec,rows,label))
     # Statistics use per-run observations, never a mean/median of already-rendered pixels.
     # Layout: <category>/<mean|median>/<site layout>/ holds the all-runs figure first, then one per day.
     def site_figures(category, sid, name, values, title, *, stat, date=None, **kwargs):
@@ -235,6 +205,7 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
             folder = work/category/DAILY_DATA
             folder.mkdir(parents=True, exist_ok=True)
             stats, count, excluded = daily_channel_statistics(records_by_run, fields, trim_weights=not tuning)
+            daily_stats[(sid, date)] = (stats, len(records_by_run))
             rows = []
             for ch, (site, shank) in enumerate(layout['position']):
                 row = dict(channel_0based=ch, shank=int(shank)+1, elec_index=int(site)+1)
@@ -261,6 +232,9 @@ def render_report_spatial(work,entries,report,font_percent,send,*,pool=None):
                                        data=[str((folder/f'{date}_{name}.csv').relative_to(work))
                                              for name in ('channel_statistics', 'excluded_outliers')]))
     meta=dict(daily=daily_manifest, daily_outlier_policy='S14 per date/channel/metric: 1.5 IQR fences with four or more finite run values and positive IQR. S05 uses valid tested binary outcomes. Run means carry equal weight.', electrode_position_range=[1,128],layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),depth_path=depth_source,depth_sha256=depth_sha256,shank1_offset_um=None if axial else 106850,depth_coordinate="workbook Y distance from site 1" if axial else "calibrated depth CSV",included_shanks_7shank=list(range(2,9)),s05_successful_recordings=len(runs['s05']),s14_successful_recordings=len(runs['s14']),selected_recordings=len(report['recordings']),pngs=exported,missing_policy='Untransmitted and untested observations excluded; transmitted constant weights retain zero',tuning='Per-run active-channel BH-FDR significance; summary mean/median of 0/1',profiles='100um bins; per-run mean over transmitted channels; binary firing = count(code>0)/(received frames * configured frame duration); cross-run equal weight')
+    if drawings is not None:
+        from .report_drawings import spatial
+        spatial(drawings,layout,depths,per_run,daily_stats,weight_unit,send)
     (work/'spatial_manifest.json').write_text(json.dumps(meta,ensure_ascii=False,indent=2),encoding='utf-8')
     send('message',message=f'S05/S14: exported {len(exported)} spatial PNG/PDF figures')
     return meta

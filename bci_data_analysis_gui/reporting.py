@@ -6,6 +6,7 @@ import csv
 import math
 import os
 from pathlib import Path
+import re
 import shutil
 import tempfile
 
@@ -118,6 +119,33 @@ def select_report_runs(recordings, *, behavior_candidates=(), threshold=DEFAULT_
     return selected, folders, dict(trial_minimum_inclusive=threshold, require_xdf_for_behavior=False,
                                   require_xdf_for_neural=True, included=included, excluded=excluded,
                                   behavior_only=behavior_only, unusable_xdf=unusable)
+
+
+def exclude_report_runs(recordings, candidates, specs):
+    """Drop runs given as YYYYMMDD/run-NNN[-x] from one report; every spec must match a run.
+
+    Returns the kept recordings and behavior candidates plus run_filter-style exclusion entries."""
+    wanted = {}
+    for spec in specs:
+        match = re.fullmatch(r'(\d{8})/run-(\d{1,3})(?:-([a-z]))?', spec.strip().replace('\\', '/'))
+        if not match:
+            raise ValueError(f'--exclude-run 需要 YYYYMMDD/run-NNN，例如 20261210/run-002：{spec}')
+        wanted[(match[1], f'{int(match[2]):03d}', match[3] or '')] = spec
+    def key(folder):
+        if folder is None or not (match := RUN_PREFIX.match(folder.name)):
+            return None
+        return folder.parent.name.replace('-', ''), match['number'], match['part'] or ''
+    hits = {}
+    for folder in [run_folder(r.path) for r in recordings] + [Path(c) for c in candidates]:
+        if (found := key(folder)) in wanted:
+            hits.setdefault(found, folder)
+    if missing := [spec for found, spec in wanted.items() if found not in hits]:
+        raise ValueError('--exclude-run 没有匹配的 run：' + '、'.join(missing))
+    kept = [r for r in recordings if key(run_folder(r.path)) not in wanted]
+    kept_candidates = [c for c in candidates if key(Path(c)) not in wanted]
+    excluded = [dict(run=str(folder), date=found[0], reason='本次报告手动排除（--exclude-run）')
+                for found, folder in sorted(hits.items())]
+    return kept, kept_candidates, excluded
 
 
 def filter_report_recordings(recordings, threshold=DEFAULT_REPORT_MIN_TRIALS):
@@ -305,6 +333,11 @@ def assemble_report(report, entries, failures, font_percent, send):
     from .report_run_pool import RunPool,link_file
     from .sections.s13_online_behavior_v1 import rolling_bps
     pool=RunPool(root/'individual_runs',refresh=bool(report.get('recompute')))
+    drawings=None
+    if include_runs:
+        # 单日图: per-day / per-run figures in individual_runs/绘图/<category>/.
+        from .report_drawings import Drawings
+        drawings=Drawings(root/'individual_runs',font_percent,refresh=bool(report.get('recompute')))
     manifest = dict(selection=report['recordings'], run_count=report.get('run_count'),
                     figure_layout=REPORT_LAYOUT,
                     font_policy=dict(title_pt=18, axis_label_pt=14, tick_pt=11, schematics='preserve legacy style'),
@@ -335,11 +368,9 @@ def assemble_report(report, entries, failures, font_percent, send):
             category = work / entry['category']
             category.mkdir(parents=True, exist_ok=True)
             record, folder = entry['record'], Path(entry['folder'])
-            drawings = {}
             if record['section']['mode']=='single':
-                # Tables go to individual_runs/计算, every figure to individual_runs/绘图.
+                # Single-run sections only compute tables, cached in individual_runs/计算.
                 folder=pool.section(entry, entry['category'])
-                drawings=pool.figure_paths(folder)
                 entry['folder']=str(folder)
                 record=json.loads((folder/'result.json').read_text(encoding='utf-8'))
                 entry['record']=record
@@ -348,12 +379,10 @@ def assemble_report(report, entries, failures, font_percent, send):
             sid = entry['job']['section']
             session = labels.get(str(Path(paths[0]))) if len(paths) == 1 else None
             name = f'_{storage.slug(session["label"])}' if session else ''
-            # Files inside runs/<label>/ omit the label, keeping paths under the Windows limit.
-            in_run_folder = sid in ('s05', 's14')
-            prefix = f'{sid.upper()}{"" if in_run_folder else name}_{key}'
+            prefix = f'{sid.upper()}{name}_{key}'
             copied = []
             for figure in record['figures']:
-                if not include_runs and record['section']['mode']=='single':
+                if record['section']['mode']=='single':
                     continue
                 relative = figure['files'].get('png')
                 if relative:
@@ -364,13 +393,10 @@ def assemble_report(report, entries, failures, font_percent, send):
                     )
                     if not main and not supplementary:
                         continue
-                    if in_run_folder:
-                        destination = category / 'runs' / storage.slug(session['label']) / '原分析图'
-                    else:
-                        destination = category if main else category / SUPPLEMENTARY
+                    destination = category if main else category / SUPPLEMENTARY
                     destination.mkdir(parents=True, exist_ok=True)
                     target = destination / f'{prefix}_{Path(relative).name}'
-                    source = drawings.get(relative, folder / relative)
+                    source = folder / relative
                     try:
                         link_file(source, target)
                     except OSError as exc:
@@ -393,7 +419,7 @@ def assemble_report(report, entries, failures, font_percent, send):
             destination=work/category;destination.mkdir(parents=True,exist_ok=True)
             storage.write_csv(destination/'unavailable_analyses.csv',rows,['Data unavailable under the unchanged analysis criteria; runs remain in other eligible sections.'])
         from .report_spatial import render_report_spatial
-        manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send,pool=pool)
+        manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send, drawings=drawings)
                                if report['recordings'] else dict(skipped='没有可用 XDF'))
         from .report_bga import render_daily_bga
         manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)
@@ -413,6 +439,11 @@ def assemble_report(report, entries, failures, font_percent, send):
             manifest['day_settings'] = render_day_settings(work, report)
         except Exception as exc:
             failures.append(dict(stage='试验设置一览', message=str(exc)))
+        if drawings is not None:
+            from .report_drawings import render_drawings
+            send('message', message='生成单日图（individual_runs/绘图）')
+            manifest['drawings'] = render_drawings(drawings, work, report, entries, manifest, send)
+            failures.extend(drawings.failures)
         manifest['complete'] = not failures
     except Exception as exc:
         failures.append(dict(stage='report assembly', message=str(exc)))
@@ -454,8 +485,8 @@ def _run_report(request, run_jobs, send):
     if report['recordings'] and (layout is None or 'axial_distance_um' not in layout):
         raise ValueError(f'一键报告需要最终通道映射表：{C.DEFAULT_LAYOUT_XLSX}')
     request['layout_path'] = str(C.DEFAULT_LAYOUT_XLSX) if layout is not None else ''
-    # Single-run sections always export figures: every report fills individual_runs/绘图.
-    request['report_summary_only']=False
+    # Single-run sections compute tables only; 单日图 are drawn from the report's results.
+    request['report_summary_only']=True
     request['report_run_pool_root']=str(Path(report['root'])/'individual_runs')
     report['recompute']=bool(request.get('recompute'))
     report['layout_path'] = request['layout_path']

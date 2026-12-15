@@ -3,11 +3,10 @@
 Layout under the pool root (report/individual_runs):
 
     计算/<YYYYMMDD>/<run folder>/<kind>/<signature>/   reusable computation: entry.json, result.json, data/
-    绘图/<YYYYMMDD>/<run folder>/<report category>/     every per-run figure, named like the report
+    绘图/<report category>/                            单日图, drawn by report_drawings (not by this pool)
 
-An artifact is a cache hit only when its computation files and its recorded figures in 绘图
-are all present and match their SHA-256. Missing or changed figures rebuild that artifact,
-so each report fills the gaps and skips everything already drawn.
+An artifact is a cache hit only when its computation files are all present and match their
+SHA-256. Figures produced while building an artifact are discarded: the pool keeps computation.
 """
 from contextlib import contextmanager
 from pathlib import Path
@@ -15,7 +14,6 @@ import inspect,json,os,re,shutil,tempfile,time
 from . import storage
 
 COMPUTE = '计算'
-DRAWING = '绘图'
 FIGURE_SUFFIXES = ('.png', '.pdf', '.svg')
 FORMAT = 'report-run-pool-v2'
 
@@ -138,10 +136,6 @@ class RunPool:
         date,name=run_location(run)
         return self.root/COMPUTE/date/name/storage.slug(kind,40)/signature[:20]
 
-    def drawing_folder(self,run,category):
-        date,name=run_location(run)
-        return self.root/DRAWING/date/name/Path(category)
-
     def _check(self,path,digest):
         stat=path.stat();key=(str(path),stat.st_size,stat.st_mtime_ns)
         if self._validated.get(key)!=digest:
@@ -156,9 +150,7 @@ class RunPool:
             for relative,digest in manifest['digests'].items():
                 path=folder/relative
                 if not path.resolve().is_relative_to(folder.resolve()) or not self._check(path,digest):return False
-            for relative,figure in manifest.get('figures',{}).items():
-                path=self.root/figure['path']
-                if not path.resolve().is_relative_to(self.root/DRAWING) or not self._check(path,figure['sha256']):return False
+            # Older entries may list figures drawn elsewhere; they are not part of the computation.
             return bool(manifest['digests'])
         except (OSError,ValueError,KeyError):return False
 
@@ -172,26 +164,7 @@ class RunPool:
         folder=self.location(kind,run,signature)
         return folder if self._valid(folder) else None
 
-    def _draw(self,temp,run,category,stem):
-        """Move the fresh artifact's figures to 绘图, replacing (not rewriting) older files."""
-        target=self.drawing_folder(run,category);figures={}
-        source=temp/'figures'
-        if not source.is_dir():return figures
-        for path in sorted(p for p in source.rglob('*') if p.is_file()):
-            relative=path.relative_to(temp).as_posix()
-            name='_'.join(path.relative_to(source).parts)
-            destination=target/(f'{stem}_{name}' if stem else name)
-            destination.parent.mkdir(parents=True,exist_ok=True)
-            # Reports hard-link drawings; unlinking first leaves their copies untouched.
-            destination.unlink(missing_ok=True)
-            path.rename(destination)
-            figures[relative]=dict(path=destination.relative_to(self.root).as_posix(),sha256=storage.file_digest(destination))
-        shutil.rmtree(source)
-        return figures
-
-    def get(self,kind,run,inputs,build,*,figures=None,stem=None):
-        """figures: report category whose 绘图 folder receives this artifact's figures.
-        stem: file-name prefix separating several recordings of one run."""
+    def get(self,kind,run,inputs,build):
         identity,signature=self._identity(kind,run,inputs)
         folder=self.location(kind,run,signature);parent=folder.parent
         with self._lock(signature):
@@ -204,9 +177,9 @@ class RunPool:
                     # Python cache preserves NaN; it must never turn missing observations into zero.
                     (temp/'data.json').write_text(json.dumps(data,ensure_ascii=False,allow_nan=True,default=storage.jsonable),encoding='utf-8')
                     organize_artifact(temp)
-                    drawn=self._draw(temp,run,figures or 'figures',stem)
+                    if (temp/'figures').is_dir():shutil.rmtree(temp/'figures')
                     digests={p.relative_to(temp).as_posix():storage.file_digest(p) for p in temp.rglob('*') if p.is_file()}
-                    (temp/'entry.json').write_text(json.dumps(dict(identity,signature=signature,digests=digests,figures=drawn),ensure_ascii=False,indent=2),encoding='utf-8')
+                    (temp/'entry.json').write_text(json.dumps(dict(identity,signature=signature,digests=digests),ensure_ascii=False,indent=2),encoding='utf-8')
                     if folder.exists():
                         assert folder.resolve().is_relative_to(self.root)
                         shutil.rmtree(folder)
@@ -217,16 +190,10 @@ class RunPool:
         self.events.append(dict(kind=kind,run=str(run),signature=signature,folder=str(folder),cached=hit))
         return data,folder,hit
 
-    def figure_paths(self,folder):
-        """Original artifact path (e.g. figures/x.png) → its drawing in 绘图."""
-        manifest=json.loads((Path(folder)/'entry.json').read_text(encoding='utf-8'))
-        return {relative:self.root/figure['path'] for relative,figure in manifest.get('figures',{}).items()}
-
     def publish(self,folder,target,extensions=None):
-        """Hard-link an artifact's data files and drawings into a report folder."""
+        """Hard-link an artifact's data files into a report folder."""
         manifest=json.loads((Path(folder)/'entry.json').read_text(encoding='utf-8'));paths=[]
         sources=[(relative,Path(folder)/relative) for relative in manifest['digests']]
-        sources+=[(relative,self.root/figure['path']) for relative,figure in manifest.get('figures',{}).items()]
         for relative,source in sources:
             if relative.replace('\\','/') in ('data/calculation.json','result.json'):continue
             if extensions and Path(relative).suffix not in extensions:continue
@@ -238,7 +205,7 @@ class RunPool:
         return paths
 
     def section(self,entry,category):
-        """Pool a single-run section result: tables to 计算, figures to 绘图/<category>."""
+        """Pool a single-run section result (tables) in 计算."""
         record=entry['record'];source=Path(entry['folder']);run=entry['job']['recordings'][0]
         def build(folder):
             for relative in [*record['digests'],'result.json']:
@@ -246,13 +213,11 @@ class RunPool:
                     raise ValueError(f'Cached section file failed integrity check: {source/relative}')
                 link_file(source/relative,folder/relative)
             return dict(original_folder=str(source),section=record['section'],signature=record['signature'])
-        stem=Path(run).stem if Path(run).suffix else None
-        _,folder,hit=self.get('section_'+entry['job']['section'],run,dict(signature=record['signature']),build,
-                              figures=category,stem=stem)
+        _,folder,hit=self.get('section_'+entry['job']['section'],run,dict(signature=record['signature']),build)
         return folder
 
     def manifest(self):
         return dict(root=str(self.root),hits=sum(bool(e.get('cached')) for e in self.events),
                     misses=sum(e.get('cached') is False for e in self.events),entries=self.events,
-                    layout=f'{COMPUTE}/<date>/<run>/<kind>/<signature> for computation; {DRAWING}/<date>/<run>/<category> for figures',
+                    layout=f'{COMPUTE}/<date>/<run>/<kind>/<signature> for computation',
                     storage='Reports hard-link pool files on the same volume and copy only when hard links are unavailable.')

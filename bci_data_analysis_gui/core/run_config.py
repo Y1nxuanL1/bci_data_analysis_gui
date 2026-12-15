@@ -20,6 +20,9 @@ def naming_config(config):
     control = config.get('CONTROL', config.get('control', config))
     control = {key.upper(): value for key, value in control.items()}
     timing = config.get('GENERAL_TIMING', {})
+    # Pure assist (CONTROL.BCI_ASSIST_ONLY, from 2026-12-10): the decoder does not move the
+    # cursor, so the BCI speed is 0 whatever BCI_VELOCITY_SCALE was saved.
+    assist_only = control.get('BCI_ASSIST_ONLY') is True
     return dict(grid_rows=grid.get('GRID_ROWS'), grid_cols=grid.get('GRID_COLS'),
                 joystick_gain=control.get('POS_SCALE_FACTOR'),
                 nearby_assist=grid.get('NEARBY_TARGET_ASSIST_ENABLED'),
@@ -27,7 +30,8 @@ def naming_config(config):
                 nearby_probability=grid.get('NEARBY_TARGET_ASSIST_PROBABILITY'),
                 dwell_s=timing.get('DWELL_TIME_SEC'),
                 preview_next_target=grid.get('PREVIEW_NEXT_TARGET'),
-                bci_velocity_scale=control.get('BCI_VELOCITY_SCALE'),
+                bci_velocity_scale=0 if assist_only else control.get('BCI_VELOCITY_SCALE'),
+                bci_assist_only=control.get('BCI_ASSIST_ONLY'),
                 bci_target_assist_enabled=control.get('BCI_TARGET_ASSIST_ENABLED'),
                 bci_target_assist_speed=control.get('BCI_TARGET_ASSIST_SPEED'))
 

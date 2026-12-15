@@ -95,12 +95,14 @@ def collect(folders, pool, progress=lambda s: None, *, include_samples=False, re
             grid=f'{g["GRID_ROWS"]}x{g["GRID_COLS"]}' if mode=='grid' and g.get('GRID_ROWS') and g.get('GRID_COLS') else None,dwell_s=timing.get('DWELL_TIME_SEC'),timeout_s=timing.get('TRIAL_TIMEOUT_SEC'),
             preview_next_target=g.get('PREVIEW_NEXT_TARGET') if mode=='grid' else 'n.a.',nearby_assist=g.get('NEARBY_TARGET_ASSIST_ENABLED') if mode=='grid' else 'n.a.',
             blocks=(g if mode=='grid' else cfg.get('CENTER_OUT_TASK',{})).get('NUM_BLOCKS'),joystick_gain=ctl.get('POS_SCALE_FACTOR'),
-            bci_velocity_scale=ctl.get('BCI_VELOCITY_SCALE'),bci_smooth_alpha=ctl.get('BCI_VELOCITY_SMOOTH_ALPHA'),bci_cursor_mode=ctl.get('BCI_CURSOR_MODE'),
+            bci_smooth_alpha=ctl.get('BCI_VELOCITY_SMOOTH_ALPHA'),bci_cursor_mode=ctl.get('BCI_CURSOR_MODE'),
             configured_model=model,online_update=update.get('ENABLED'),active_model_update=u.get('ENABLED'),blocks_per_update=u.get('BLOCKS_PER_UPDATE'),
             min_blocks_for_refit=u.get('MIN_BLOCKS_FOR_REFIT'),blend_alpha=u.get('BLEND_ALPHA'),auto_swap=u.get('AUTO_SWAP'),
             config_source=str(p) if p else 'missing config',run_folder=str(folder))
         fields_for_name = naming_config(cfg)
-        row.update(nearby_radius=fields_for_name['nearby_radius'],
+        row.update(bci_velocity_scale=fields_for_name['bci_velocity_scale'],
+                   bci_assist_only=fields_for_name['bci_assist_only'],
+                   nearby_radius=fields_for_name['nearby_radius'],
                    nearby_probability=fields_for_name['nearby_probability'],
                    bci_target_assist_enabled=fields_for_name['bci_target_assist_enabled'],
                    bci_target_assist_speed=fields_for_name['bci_target_assist_speed'])
@@ -388,7 +390,7 @@ def export_comparison(payload,work,font_percent,supplementary=False):
         w=csv.DictWriter(f,fieldnames=keys);w.writeheader();w.writerows(clean['rows'])
     plots = export_summary_figures(payload['rows'], out, font_percent, samples=samples)
     day_plots = export_day_figures(payload['rows'], out, font_percent, samples=samples)
-    variants = export_report_variants(payload['rows'], work, font_percent, samples=samples) if supplementary else {}
+    variants = export_report_variants(payload['rows'], work, font_percent, samples=samples, supplementary=supplementary)
     write_summary_index(out, plots, day_plots, variants=variants)
     export_workbook(clean,out/WORKBOOK_NAME,previews=False)
     return dict(category=CATEGORY,run_count=len(payload['rows']),valid_runs=sum(r['status']=='ok' for r in payload['rows']),
@@ -408,14 +410,25 @@ def _save_summary_plot(fig, plot, font_percent):
     return plot
 
 
+def export_all_runs_figure(rows, out, font_percent, *, samples, suffix='', title_suffix=''):
+    fig = figure(rows, None, '全部 run · 脑控与离线摇杆 BPS / TTT'+title_suffix,
+                 label_all_points=True, show_notes=False, samples=samples)
+    return _save_summary_plot(fig, out/f'all_runs_BCI_Joystick_BPS_TTT{suffix}.png', font_percent)
+
+
+def export_by_day_figure(rows, out, font_percent, *, samples, suffix='', title_suffix=''):
+    if not (daily := daily_rows(rows, samples=samples)):
+        return None
+    fig = daily_figure(daily)
+    fig.suptitle(fig._suptitle.get_text()+title_suffix, y=.98)
+    return _save_summary_plot(fig, out/f'by_day_BCI_Joystick_BPS_TTT{suffix}.png', font_percent)
+
+
 def export_summary_figures(rows, out, font_percent, *, samples, suffix='', title_suffix=''):
-    all_runs = figure(rows, None, '全部 run · 脑控与离线摇杆 BPS / TTT'+title_suffix,
-                      label_all_points=True, show_notes=False, samples=samples)
-    plots = [_save_summary_plot(all_runs, out/f'all_runs_BCI_Joystick_BPS_TTT{suffix}.png', font_percent)]
-    if daily := daily_rows(rows, samples=samples):
-        fig = daily_figure(daily)
-        fig.suptitle(fig._suptitle.get_text()+title_suffix, y=.98)
-        plots.append(_save_summary_plot(fig, out/f'by_day_BCI_Joystick_BPS_TTT{suffix}.png', font_percent))
+    options = dict(samples=samples, suffix=suffix, title_suffix=title_suffix)
+    plots = [export_all_runs_figure(rows, out, font_percent, **options)]
+    if by_day := export_by_day_figure(rows, out, font_percent, **options):
+        plots.append(by_day)
     return plots
 
 
@@ -432,27 +445,28 @@ def export_day_figures(rows, out, font_percent, *, samples, suffix='', title_suf
     return plots
 
 
-def export_report_variants(rows, work, font_percent, *, samples):
-    """Publish the three filtered BCI / joystick comparisons (supplementary)."""
+def export_report_variants(rows, work, font_percent, *, samples, supplementary=False):
+    """Filtered BCI / joystick comparisons: 0.01 s dwell, excluding assisted BCI, and both.
+
+    The all-runs and by-day figures of each filter are always exported next to the
+    unfiltered ones; the per-day figures are supplementary (补充计算图)."""
     rows = [row for row in rows if row['status'] == 'ok' and samples.get(row['config_key'])
             and any(samples[row['config_key']].values())]
     variants = {}
     for key, label, dwell_only, assist_off in REPORT_VARIANTS:
+        # Assist on counts as assisted even with the decoder off (pure assist).
         subset = [row for row in rows if (not dwell_only or row['dwell_s'] == .01)
                   and (not assist_off or row['control'] != 'BCI'
                        or row['bci_target_assist_enabled'] is not True)]
         if not subset:
             continue
-        outputs = {}
-        out = work/CATEGORY/SUPPLEMENTARY
-        out.mkdir(parents=True, exist_ok=True)
-        suffix, title_suffix = f'_{key}', f' · {label}'
-        plots = export_summary_figures(subset, out, font_percent, samples=samples,
-                                       suffix=suffix, title_suffix=title_suffix)
-        plots.extend(export_day_figures(subset, out, font_percent,
-                                        samples=samples, suffix=suffix, title_suffix=title_suffix))
-        outputs[CATEGORY] = [path.relative_to(work).as_posix() for path in plots]
-        variants[key] = dict(label=label, pngs=outputs)
+        options = dict(samples=samples, suffix=f'_{key}', title_suffix=f' · {label}')
+        plots = export_summary_figures(subset, work/CATEGORY, font_percent, **options)
+        if supplementary:
+            out = work/CATEGORY/SUPPLEMENTARY
+            out.mkdir(parents=True, exist_ok=True)
+            plots.extend(export_day_figures(subset, out, font_percent, **options))
+        variants[key] = dict(label=label, pngs={CATEGORY: [path.relative_to(work).as_posix() for path in plots]})
     return variants
 
 
@@ -466,9 +480,9 @@ def write_summary_index(out, plots, day_plots, *, variants=None):
         return Path(path).relative_to(CATEGORY).as_posix()
 
     variant_links = ''.join(
-        f'<li><a href="{link(paths[0])}">{variant["label"]} · 全部 run</a> · '
-        f'<a href="{link(paths[1])}">按日聚合</a></li>'
-        for variant in (variants or {}).values() if len(paths := variant['pngs'][CATEGORY]) >= 2
+        f'<li>{variant["label"]}：' + ' · '.join(f'<a href="{link(path)}">{Path(path).stem}</a>'
+                                               for path in variant['pngs'][CATEGORY]) + '</li>'
+        for variant in (variants or {}).values()
     )
     (out/'index.html').write_text(
         '<meta charset="utf-8"><h1>脑控与离线摇杆 BPS / TTT</h1>'

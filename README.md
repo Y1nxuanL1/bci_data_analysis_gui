@@ -43,8 +43,9 @@ SHA-256 应为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec
 
 默认只纳入 **Trial 数 ≥ 50** 的 run（优先按行为 CSV 计数）；勾选「取消一键报告的 Trial 数筛选」可关闭此阈值。
 只有行为 CSV、没有 XDF 的 run 只参加行为统计。`03_BPS_TTT行为分析` 的脑控与摇杆对照默认不含 20261116。
-默认只导出主图；勾选「导出补充计算图」后，筛选补图（0.01 s dwell、排除辅助脑控）、Shank / BGA 映射、
-每日方向调谐箱线图和任务示意图放在各目录的 `补充计算图/` 子文件夹。
+对照默认按 4 种筛选各输出全 run 图和按日聚合图：不筛选、仅 0.01 s dwell、排除辅助脑控（含纯辅助）、两项同时。
+勾选「导出补充计算图」后，筛选视图的逐日图、Shank / BGA 映射、每日方向调谐箱线图和任务示意图
+放在各目录的 `补充计算图/` 子文件夹。
 
 ### 用命令行
 
@@ -52,6 +53,7 @@ SHA-256 应为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec
 uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-08
 # 其他数据目录 / 输出目录：--data D:/AitBCI/data/hanhuo --output <结果目录>
 # 同时导出补充计算图：--supplementary
+# 同时画单日图（individual_runs/绘图）：--daily-figures
 ```
 
 ### 报告内容
@@ -69,7 +71,27 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 
 当天没有某类数据（例如没有 CO8）时，这一类会跳过并在 `report.json` 的 `skipped` 中注明。
 `report.json` 记录入选 / 排除的 run（`run_filter`）、数据来源、布局表 SHA-256 和失败项。
-每个 run 的计算缓存在 `report/individual_runs/计算/<日期>/<run>/`，单 run 的全部图画在 `report/individual_runs/绘图/<日期>/<run>/`（目录结构与报告一致）；再次生成报告时已算过、画过的直接跳过，只补缺失部分。
+每个 run 的计算缓存在 `report/individual_runs/计算/<日期>/<run>/`，再次生成报告时直接复用；单 run 分析只计算表格，不导出原 section 的逐 run 图。
+
+### 单日图（`individual_runs/绘图`）
+
+勾选「导出单日图」（命令行 `--daily-figures`）时，报告图之外再按天 / 按 run 画单日图，放在
+`<结果目录>/report/individual_runs/绘图/<分类>/`。数据全部来自本次报告已算出的结果，不重新读取 XDF。
+文件名以日期开头（`YYYY-MM-DD_`），按 run 的图接着写 run 文件夹名；只有 06 / 07 分 `by_runs/` 与 `by_days/`：
+
+| 分类 | 单日图 |
+|---|---|
+| `01_数据及实验范式示意图` | `<日期>_Day_Settings.png/.csv`：每天的试验设置一览 |
+| `02_通道稳定性分析` | `BGA/<日期>_<run>_BGA_Shank.png`：该 run 的 BGA 芯片图 + 8 根电极位点图；`direction-tune-number/<日期>_<run>_Electrode_Activity_and_Maps.png`：电极活跃度与方向调谐 + physical / default 电极图 |
+| `03_BPS_TTT行为分析` | `<日期>_BCI_Joystick_BPS_TTT.png`：与报告中的逐日图相同 |
+| `04_通讯稳定性分析` | `<日期>_Transmission_quality.png`：当天各 run 的传输质量 |
+| `05_离线解码分析` | `<日期>_Vel_KF_R2.png`：当天各离线 run 的 Vel-KF X / Y R²（同报告，S10 trial 数 > 50） |
+| `06_方向调谐_S05` | `by_runs/<日期>_<run>_S05_tuning.png`：8 根电极上的调谐 0 / 1（未测试位点显示为灰色，不计入均值）；`by_days/<日期>_S05_tuning_mean.png`：当天均值 |
+| `07_解码权重_S14` | `by_runs/<日期>_<run>_S14_weighting.png`：vx / vy / norm 权重并排；`by_days/<日期>_S14_weighting_mean.png`：当天均值（剔除规则同报告逐日图） |
+
+06 保持单图，07 保持三图并排。每类的按 run 图和按天图使用相同的画布尺寸、坐标轴位置、轴标签和刻度字号，方便同类图横向对比。
+
+`绘图/_meta/index.json` 记录每张图的输入；输入和绘图代码不变的图直接跳过，只补缺失或有变化的图。
 
 ### 试验设置一览（按天）
 

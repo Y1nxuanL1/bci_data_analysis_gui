@@ -50,6 +50,10 @@ def main(argv=None) -> int:
     ap.add_argument('--report', nargs=2, metavar=('START', 'END'), help='one-click report for an inclusive YYYY-MM-DD date range')
     ap.add_argument('--supplementary', action='store_true',
                     help='with --report: also export supplementary figures into each 补充计算图 folder')
+    ap.add_argument('--daily-figures', action='store_true',
+                    help='with --report: also draw per-day / per-run figures into report/individual_runs/绘图')
+    ap.add_argument('--exclude-run', action='append', default=[], metavar='YYYYMMDD/run-NNN',
+                    help='with --report: leave this run out of this report only (repeatable)')
     ap.add_argument('--data', default=str(C.DEFAULT_DATA_ROOT))
     ap.add_argument('--match', action='append', default=[], help='substring of the recording path (repeatable)')
     ap.add_argument('--param', action='append', default=[],
@@ -127,19 +131,28 @@ def main(argv=None) -> int:
 
 def _report(args, date_range, criteria, params_for):
     from . import worker
-    from .reporting import report_behavior_candidates, report_plan, select_report_runs
+    from .reporting import exclude_report_runs, report_behavior_candidates, report_plan, select_report_runs
 
     catalog, _ = scan(args.data)
     first, last = date_range
     recordings = [r for r in catalog if first <= r.date <= last]
     candidates = report_behavior_candidates(args.data, recordings, catalog, date_range=date_range)
+    manual = []
+    if args.exclude_run:
+        try:
+            recordings, candidates, manual = exclude_report_runs(recordings, candidates, args.exclude_run)
+        except ValueError as exc:
+            print(exc, file=sys.stderr)
+            return 2
     selected, folders, run_filter = select_report_runs(recordings, behavior_candidates=candidates)
+    run_filter['excluded'] = manual + run_filter['excluded']
     if not run_filter['included']:
         print('报告日期范围内没有符合筛选条件的 run', file=sys.stderr)
         return 2
     jobs, report = report_plan(selected, params_for, behavior_folders=folders[False],
                                online_behavior_folders=folders[True], date_range=date_range,
-                               include_supplementary=args.supplementary)
+                               include_supplementary=args.supplementary,
+                               include_run_exports=args.daily_figures)
     report.update(root=str(Path(args.output).resolve() / 'report'), run_filter=run_filter)
     return worker.run(dict(data_root=args.data, output_root=args.output, criteria=criteria.to_dict(),
                            recompute=args.recompute, report=report,

@@ -9,6 +9,64 @@ from ..base import AnalysisContext, Param, Section, SectionResult, new_figure
 from ..shared_frame_loss import fpga_analysis, transmission_totals
 
 
+def transmission_figure(rows, threshold):
+    """Whole-recording FPGA loss and long receive gap time, one point per row."""
+    fig = new_figure(max(10, min(22, 4 + len(rows) * .55)),
+                     9.8 if report_run_table_enabled() else 7.8)
+    axes = fig.subplots(2, 1, sharex=True)
+    positions = np.arange(len(rows))
+    dates = [row['date'] for row in rows]
+    day_boundaries = [i - .5 for i in range(1, len(dates)) if dates[i] != dates[i - 1]]
+    types = np.array([row['session_type'] for row in rows])
+    styles = dict(SESSION_STYLES)
+    styles.update({kind: OTHER_SESSION_STYLE
+                   for kind in dict.fromkeys(types) if kind not in styles})
+    summary = dict(session_count=len(rows))
+    for ax, field, title in (
+        (axes[0], 'fpga_frame_lost_rate', 'A  Total FPGA frame loss rate'),
+        (axes[1], 'long_receive_gap_time_fraction', 'B  Total long receive gap time fraction'),
+    ):
+        values = np.asarray([row[field] for row in rows], dtype=float)
+        valid = np.isfinite(values)
+        for boundary in day_boundaries:
+            ax.axvline(boundary, color='#c8c8c8', linestyle='--', linewidth=.9, zorder=1)
+        ax.plot(positions, 100 * values, color='#687078', linewidth=1.4, zorder=2)
+        for kind, (_, color, marker) in styles.items():
+            selected = (types == kind) & valid
+            if selected.any():
+                ax.plot(positions[selected], 100 * values[selected], linestyle='none',
+                        marker=marker, color=color, markersize=6.5, clip_on=False, zorder=3)
+        ax.set(title=title, ylabel='Percent')
+        ax.set_ylim(bottom=0)
+        ax.yaxis.set_major_formatter(PercentFormatter(xmax=100))
+        ax.grid(axis='y', alpha=.25)
+        for index in positions[~valid]:
+            ax.text(index, .93, 'N/A', transform=ax.get_xaxis_transform(), ha='center', va='top',
+                    fontsize=8, color='#666666')
+        summary[f'max_{field}'] = float(values[valid].max()) if valid.any() else None
+    recording_ticks(axes[1], positions, [row['session'] for row in rows], fontsize=8)
+    axes[1].set_xlabel('Session')
+    axes[1].set_xlim(-.45, len(rows) - .55)
+    handles = [Line2D([], [], linestyle='none', color=color, marker=marker, label=label)
+               for label, color, marker in styles.values()]
+    if report_run_table_enabled():
+        axes[0].legend(handles=handles, loc='upper center', ncol=4, frameon=False, fontsize=9)
+    else:
+        axes[0].legend(handles=handles, loc='lower center', bbox_to_anchor=(.5, 1.12),
+                       ncol=4, frameon=False, fontsize=9)
+    fig.suptitle(f'Transmission quality across sessions · receive gap threshold > {1000 * threshold:g} ms')
+    fig.supxlabel(
+        'A  FPGA loss (%) = 100 × inferred missing frames / (FPGA-matched received frames + inferred missing frames).\n'
+        '     Missing frames per valid step = max(round(FPGA step / 19.2 ms) − 1, 0). N/A = no usable FPGA estimate.\n'
+        f'B  Long-gap time (%) = 100 × sum of full receive intervals > {1000 * threshold:g} ms / first-to-last receive time.\n'
+        'Reading guide: Lower is better for each metric. A measures inferred missing frames; B measures time in long '
+        'receive gaps. Compare sessions at the same threshold; no fixed pass/fail cutoff.',
+        fontsize=8, multialignment='left',
+    )
+
+    return fig, summary
+
+
 class TransmissionStability(Section):
     id = 'x02'
     mode = 'cross'
@@ -36,59 +94,7 @@ class TransmissionStability(Section):
                              date=session.recording.date, session_type=session.recording.data_type,
                              **totals))
 
-        fig = new_figure(max(10, min(22, 4 + len(rows) * .55)),
-                         9.8 if report_run_table_enabled() else 7.8)
-        axes = fig.subplots(2, 1, sharex=True)
-        positions = np.arange(len(rows))
-        dates = [row['date'] for row in rows]
-        day_boundaries = [i - .5 for i in range(1, len(dates)) if dates[i] != dates[i - 1]]
-        types = np.array([row['session_type'] for row in rows])
-        styles = dict(SESSION_STYLES)
-        styles.update({kind: OTHER_SESSION_STYLE
-                       for kind in dict.fromkeys(types) if kind not in styles})
-        summary = dict(session_count=len(rows))
-        for ax, field, title in (
-            (axes[0], 'fpga_frame_lost_rate', 'A  Total FPGA frame loss rate'),
-            (axes[1], 'long_receive_gap_time_fraction', 'B  Total long receive gap time fraction'),
-        ):
-            values = np.asarray([row[field] for row in rows], dtype=float)
-            valid = np.isfinite(values)
-            for boundary in day_boundaries:
-                ax.axvline(boundary, color='#c8c8c8', linestyle='--', linewidth=.9, zorder=1)
-            ax.plot(positions, 100 * values, color='#687078', linewidth=1.4, zorder=2)
-            for kind, (_, color, marker) in styles.items():
-                selected = (types == kind) & valid
-                if selected.any():
-                    ax.plot(positions[selected], 100 * values[selected], linestyle='none',
-                            marker=marker, color=color, markersize=6.5, clip_on=False, zorder=3)
-            ax.set(title=title, ylabel='Percent')
-            ax.set_ylim(bottom=0)
-            ax.yaxis.set_major_formatter(PercentFormatter(xmax=100))
-            ax.grid(axis='y', alpha=.25)
-            for index in positions[~valid]:
-                ax.text(index, .93, 'N/A', transform=ax.get_xaxis_transform(), ha='center', va='top',
-                        fontsize=8, color='#666666')
-            summary[f'max_{field}'] = float(values[valid].max()) if valid.any() else None
-        recording_ticks(axes[1], positions, [row['session'] for row in rows], fontsize=8)
-        axes[1].set_xlabel('Session')
-        axes[1].set_xlim(-.45, len(rows) - .55)
-        handles = [Line2D([], [], linestyle='none', color=color, marker=marker, label=label)
-                   for label, color, marker in styles.values()]
-        if report_run_table_enabled():
-            axes[0].legend(handles=handles, loc='upper center', ncol=4, frameon=False, fontsize=9)
-        else:
-            axes[0].legend(handles=handles, loc='lower center', bbox_to_anchor=(.5, 1.12),
-                           ncol=4, frameon=False, fontsize=9)
-        fig.suptitle(f'Transmission quality across sessions · receive gap threshold > {1000 * threshold:g} ms')
-        fig.supxlabel(
-            'A  FPGA loss (%) = 100 × inferred missing frames / (FPGA-matched received frames + inferred missing frames).\n'
-            '     Missing frames per valid step = max(round(FPGA step / 19.2 ms) − 1, 0). N/A = no usable FPGA estimate.\n'
-            f'B  Long-gap time (%) = 100 × sum of full receive intervals > {1000 * threshold:g} ms / first-to-last receive time.\n'
-            'Reading guide: Lower is better for each metric. A measures inferred missing frames; B measures time in long '
-            'receive gaps. Compare sessions at the same threshold; no fixed pass/fail cutoff.',
-            fontsize=8, multialignment='left',
-        )
-
+        fig, summary = transmission_figure(rows, threshold)
         result = SectionResult(summary=summary)
         result.tables['session_transmission'] = rows
         result.add_figure('Transmission quality across sessions', fig, method=(

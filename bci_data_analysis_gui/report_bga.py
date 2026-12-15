@@ -162,7 +162,6 @@ def render_daily_bga(work,report,font_percent=100,send=lambda *a,**k:None,*,pool
     result=dict(layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),style_reference=str(C.BGA_SHANK_PROJECTION.parent/'bga_shanks/BGA_20261111_run006_status.png'),color_policy='Any nonzero code: solid Shank color; observed all-zero: black; untransmitted: #BFC4CA. No colored outlines.',policy='Last selected day only: first run in run-ID order with usable XDF spike data among the runs that passed the report trial filter. Skip runs without XDF or readable spike data; record selected run and skipped candidates. Entire received spike stream, independent of task-marker availability.',excluded_dates=sorted(excluded),days=[])
     for day in sorted(days):
         folder,values,info,data_folder,skipped=first_usable_run(day,pool,allowed_folders=allowed)
-        if pool:from .report_run_pool import dependencies
         date=day.name;run=folder.name if folder else 'No run folder'
         if folder and (match := RUN_PREFIX.match(folder.name)):
             from .core.run_config import configured_run_name
@@ -180,11 +179,8 @@ def render_daily_bga(work,report,font_percent=100,send=lambda *a,**k:None,*,pool
             data=[dict(channel_0based=ch,shank=int(layout['position'][ch,1])+1,bga_row=int(layout['bga_position'][ch,0]),bga_col=int(layout['bga_position'][ch,1]),observed=bool(np.isfinite(values[ch])),max_code=int(values[ch]) if np.isfinite(values[ch]) else '') for ch in range(1024)]
             storage.write_csv(target.with_suffix('.csv'),data,[result['policy'],f'first run: {folder}',f'status: {info["status"]}'])
             return {}
-        if pool:
-            _,bundle,hit=pool.get('BGA_figures',folder or day,dict(data=data_folder.name,layout_sha256=result['layout_sha256'],date=date,run=run,colors=SHANK_COLORS,code=dependencies(bga_figure,shank_figure,_status_colors,_status_legend)),draw,figures=CATEGORIES[1])
-            pool.publish(bundle,out)
-            send('message',message=f'BGA {"缓存复用" if hit else "首次生成"}: {date} {run}')
-        else:draw(out)
+        # Data come from the pool (BGA_data); two figures are cheap to draw directly.
+        draw(out)
         result['days'].append(dict(date=date,**info,skipped_candidates=skipped,transmitted_channels=int(np.isfinite(values).sum()),files={ext:str(stem.with_suffix('.'+ext).relative_to(work)) for ext in ('png','pdf','svg','csv')},
                                    shank_files={ext:str(shank_stem.with_suffix('.'+ext).relative_to(work)) for ext in ('png','pdf','svg')}))
         send('message',message=f'BGA first run: {date} {run}, {info["status"]}')

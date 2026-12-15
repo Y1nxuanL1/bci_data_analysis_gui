@@ -208,7 +208,11 @@ def test_report_cached_sources_copies_and_derivatives_preserve_originals(report_
     assert manifest['report_version'] == 1
     assert manifest['folder_name'] == folder.name
     copied = [folder / p for entry in manifest['sources'] for p in entry['pngs']]
-    assert len(copied) == len(sources)
+    # Single-run sections only compute tables; their figures are not part of the report.
+    planned, _ = worker.plan(request)
+    cross = [p for p in sources if any(p.is_relative_to(j['folder']) for j in planned if j['section'].mode == 'cross')]
+    assert len(copied) == len(cross)
+    assert all(not s['pngs'] for s in manifest['sources'] if s['section'] in ('s05', 's14', 's10'))
     assert all(path.read_bytes() == original for path, original in sources.items())
     assert all(path.read_bytes() in sources.values() for path in copied)
     assert (folder / CATEGORIES[4] / 'Velocity.png').is_file()
@@ -294,3 +298,19 @@ def test_reports_reuse_pool_when_original_single_cache_is_removed(report_request
             shutil.rmtree(j['folder'])
     monkeypatch.setattr(worker,'get_session',lambda r:pytest.fail('must load preserved run from shared pool'))
     assert worker.run(request)==0
+
+
+def test_exclude_run_drops_only_the_named_runs_and_rejects_typos(tmp_path):
+    from bci_data_analysis_gui.reporting import exclude_report_runs
+
+    day = tmp_path / '20261210'
+    recordings = [Recording(day / f'run-00{n}-Grid-online/xdf/rec-001-spike.xdf', f'r{n}', '2026-12-10',
+                            'grid', True, f'00{n}') for n in (1, 2)]
+    csv_only = str(day / 'run-006-Grid-online')
+    kept, candidates, excluded = exclude_report_runs(recordings, [csv_only], ['20261210/run-2', '20261210/run-006'])
+    assert kept == recordings[:1] and candidates == []
+    assert [Path(e['run']).name for e in excluded] == ['run-002-Grid-online', 'run-006-Grid-online']
+    with pytest.raises(ValueError, match='没有匹配'):
+        exclude_report_runs(recordings, [], ['20261210/run-009'])
+    with pytest.raises(ValueError, match='YYYYMMDD'):
+        exclude_report_runs(recordings, [], ['run-002'])

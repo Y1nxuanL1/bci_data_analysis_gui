@@ -201,12 +201,15 @@ def test_report_variants_cover_each_behavior_category(tmp_path, monkeypatch):
         return path
 
     monkeypatch.setattr(cc, '_save_summary_plot', save)
-    with report_run_axes([]):
-        variants = cc.export_report_variants(rows, tmp_path, 100, samples=samples)
-    assert list(variants) == ['Dwell_0p01s', 'BCI_Assist_Off', 'Dwell_0p01s_BCI_Assist_Off']
-    for variant, count in zip(variants.values(), (6, 6, 4), strict=True):
-        paths = variant['pngs']
-        figures, = paths.values()
-        assert list(paths) == [BEHAVIOR] and len(figures) == 3
-        assert all(Path(f).parent == Path(BEHAVIOR, SUPPLEMENTARY) for f in figures)
-        assert counts[figures[0]] == count  # all-runs comparison: one box per kept run
+    for supplementary in (False, True):
+        with report_run_axes([]):
+            variants = cc.export_report_variants(rows, tmp_path, 100, samples=samples, supplementary=supplementary)
+        assert list(variants) == ['Dwell_0p01s', 'BCI_Assist_Off', 'Dwell_0p01s_BCI_Assist_Off']
+        for (key, variant), count in zip(variants.items(), (6, 6, 4), strict=True):
+            figures, = variant['pngs'].values()
+            # Default: all-runs and by-day figures next to the unfiltered ones.
+            assert figures[:2] == [f'{BEHAVIOR}/all_runs_BCI_Joystick_BPS_TTT_{key}.png',
+                                   f'{BEHAVIOR}/by_day_BCI_Joystick_BPS_TTT_{key}.png']
+            assert counts[figures[0]] == count  # one box per kept run
+            assert len(figures) == (3 if supplementary else 2)  # + one per-day figure
+            assert all(Path(f).parent == Path(BEHAVIOR, SUPPLEMENTARY) for f in figures[2:])

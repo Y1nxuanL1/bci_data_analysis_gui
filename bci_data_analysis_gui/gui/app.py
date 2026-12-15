@@ -1292,7 +1292,7 @@ class CrossView(ttk.Frame, StatusMixin):
         self.report_skip_run_filter = tk.BooleanVar(value=False)
         ttk.Checkbutton(side, text='取消一键报告的 Trial 数筛选（默认 ≥ 50，CSV 可参与行为统计）',
                         variable=self.report_skip_run_filter).pack(anchor='w', pady=(4, 0))
-        ttk.Checkbutton(side, text='导出每个 run 的图（不勾选时仅导出汇总图）',
+        ttk.Checkbutton(side, text='导出单日图（按天 / 按 run，放在 report/individual_runs/绘图）',
                         variable=self.report_include_runs).pack(anchor='w', pady=(4, 0))
         ttk.Checkbutton(side, text='导出补充计算图（筛选补图、映射与示意图，放在各目录的「补充计算图」）',
                         variable=self.report_include_supplementary).pack(anchor='w', pady=(4, 0))
