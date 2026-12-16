@@ -5,6 +5,7 @@ CATEGORIES = (
     '04_通讯稳定性分析', '05_离线解码分析',
 )
 SPATIAL_CATEGORIES = ('06_方向调谐_S05', '07_解码权重_S14')
+DSNR_CATEGORY = '08_dSNR'
 BEHAVIOR = CATEGORIES[2]
 # Optional figures (include_supplementary) go to this subfolder of their category.
 SUPPLEMENTARY = '补充计算图'

@@ -80,6 +80,7 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 | `04_通讯稳定性分析` | 丢帧、接收间隔 |
 | `05_离线解码分析` | 离线 CO8 / Grid 的速度解码与 R² 趋势 |
 | `06_方向调谐_S05`、`07_解码权重_S14` | `mean/`、`median/` 下分 `electrode`、`electrode_7shank`、`depth`、`depth_7shank`；每个文件夹第一张是全部 run 的 `00_all_runs_…`，其后是逐日图。统计 CSV 在分类根目录，逐日 CSV 在 `每日数据/` |
+| `08_dSNR` | 按 run 排列的总览、按日期的散点与 LOWESS、按方向调谐通道数和有信号通道数的两张散点图。每张均有 PNG 和 PDF。勾选「导出单日图」后，`runs/` 保存各记录的留出方向图和 trial 表。 |
 
 当天没有某类数据（例如没有 CO8）时，这一类会跳过并在 `report.json` 的 `skipped` 中注明。
 `report.json` 记录入选 / 排除的 run（`run_filter`）、数据来源、布局表和深度表的 SHA-256 及失败项。`spatial_manifest.json` 记录实际应用的深度偏移量（`depth_offsets_um`）。
@@ -118,8 +119,8 @@ uv run --locked python scripts/export_day_settings.py 20261208            # 可�
 
 ## 单项分析
 
-- **单记录分析**：左侧选记录，右侧选分析项（S01–S15：原始数据、通道稳定性、丢包、PCA/UMAP/TDR、ANOVA、解码、在线行为、任务回放等），点「加载 / 计算」。
-- **跨记录分析**：勾选多份记录，每个跨天分析（X00–X10）一个标签页。
+- **单记录分析**：左侧选记录，右侧选分析项（S01–S16：原始数据、通道稳定性、丢包、PCA/UMAP/TDR、ANOVA、解码、在线行为、任务回放等），点「加载 / 计算」。
+- **跨记录分析**：勾选多份记录，每个跨天分析（X00–X11）一个标签页。
 - 每张图都有「说明」按钮，解释计算方式、结果解读和质量标准。结果先读缓存，参数或代码变化时才重算。
 
 命令行：`uv run --locked python -m bci_data_analysis_gui.cli --list` 列出分析和记录，`--section s01 --match 20261201` 运行单项。
@@ -129,6 +130,16 @@ uv run --locked python scripts/export_day_settings.py 20261208            # 可�
 ```powershell
 uv run --locked pytest -q      # 全部合成数据端到端测试，约 9 分钟
 ```
+
+## dSNR 解码信噪比
+
+GUI 的 S16 单独计算一份记录，X11 比较勾选的记录。一键报告自动生成 `08_dSNR/` 下的四张汇总图，无需开启单日图或补图。直接运行和报告使用同一套 S16 与 S05 参数，无需外部脚本、模型或归档索引。
+
+参考 [Hahn 等（2026）](https://doi.org/10.1038/s41591-026-04530-3) 图 3、补充方法 2.4.1。使用每份 XDF 实际传输的 spike counts，固定反应延迟默认 200 ms，分析其后 300 ms，未进行论文的嵌套延迟搜索。默认至少 50 个有效 trial 和 4 个 block。每个 run 独立拟合，跨天对比时需留意通道集合、任务和辅助比例的变化。
+
+- `dsnr_recordings.csv` 提供各 XDF 的增益、噪声、通道数、参数与未计算原因。`dsnr_runs.csv` 按 run 汇总，同一 run 多份有效记录等权平均。缺少可用 XDF 的行为记录不参与。
+- 每点表示一个 run，纵轴为线性 dSNR。黑线对所有有效 run 按自然日期做稳健 LOWESS，平滑比例 0.3，至少覆盖 3 个不同日期。有效日期不足 3 天时只画散点，否则同时输出 `dsnr_lowess.csv`。曲线在无记录日期的值是拟合估计。
+- 方向调谐数沿用 S05 的 BH-FDR 显著通道数，未检验不计为零。有信号数统计整份 XDF 中至少一次 code > 0 的传输通道。
 
 ## 多台电脑同步
 

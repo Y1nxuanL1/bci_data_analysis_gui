@@ -18,7 +18,8 @@ from . import config as C, storage
 from .core.catalog import RUN_PREFIX, recording_date, run_folder
 from .core.crossday import recording_labels, recording_ticks
 from .core.style import DEFAULT_FONT_PERCENT, REPORT_LAYOUT, compact_report_layout, finish_figure
-from .report_layout import CATEGORIES, SPATIAL_CATEGORIES, SUPPLEMENTARY
+from .report_dsnr import render_dsnr
+from .report_layout import DSNR_CATEGORY, CATEGORIES, SPATIAL_CATEGORIES, SUPPLEMENTARY
 from .sections import versions
 from .sections.base import new_figure
 
@@ -245,6 +246,7 @@ def report_plan(recordings, params_for, *, behavior_folders=None, online_behavio
     for rec in recordings:
         add('s05', [rec], SPATIAL_CATEGORIES[0])
         add('s14', [rec], SPATIAL_CATEGORIES[1])
+        add('s16', [rec], DSNR_CATEGORY)
     run_count = len({report_run_group(r) for r in recordings} | {str(Path(p).resolve()) for p in behavior_folders+online_behavior_folders})
     first_date,last_date = date_range or (dates[0],dates[-1])
     return jobs, dict(
@@ -433,6 +435,9 @@ def assemble_report(report, entries, failures, font_percent, send):
         with stage('方向调谐与解码权重'):
             manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send, drawings=drawings)
                                    if report['recordings'] else dict(skipped='没有可用 XDF'))
+        with stage('dSNR'):
+            send('message', message='生成逐 run 和跨天 dSNR 图')
+            manifest['dsnr'] = render_dsnr(work, entries, report, font_percent)
         from .report_bga import render_daily_bga
         with stage('BGA 通道图'):
             manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)

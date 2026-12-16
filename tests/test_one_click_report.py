@@ -182,6 +182,11 @@ def seed_cache(request):
             peak = new_figure(2, 1)
             peak.subplots().plot([0, 1], [0, 1])
             result.add_figure(f'Online {task} Run Rolling BPS Peak', peak, method='test input')
+        if sid == 's16':
+            rec = job['recordings'][0]
+            result.summary.update(date=rec.date, run=rec.run_name, task=rec.task_mode, online=rec.online,
+                                  recording=rec.label, trials=0, blocks=0, signal_channels=5,
+                                  reason='Insufficient trials', dsnr=None)
         if sid == 's10':
             result.summary.update(n_trials=64, ridge_r2_mean=.5, ridge_r2_mean_ci=[.4, .6],
                                   velocity_kf_r2_mean=.7, velocity_kf_r2_mean_ci=[.65, .75])
@@ -211,7 +216,8 @@ def test_report_cached_sources_copies_and_derivatives_preserve_originals(report_
     folder = Path(completed[0]['folder'])
     assert folder.name == '2026-11-04_from_2026-11-01_4runs_v1'
     # The fixture's recordings are not in run folders, so there is no BCI / joystick comparison (03).
-    assert {p.name for p in folder.iterdir() if p.is_dir()} == set(CATEGORIES + SPATIAL_CATEGORIES) - {BEHAVIOR}
+    assert {p.name for p in folder.iterdir() if p.is_dir()} == set(CATEGORIES + SPATIAL_CATEGORIES + ('08_dSNR',)) - {BEHAVIOR}
+    assert len(list((folder/'08_dSNR'/'runs').glob('*.png'))) == 4
     manifest = json.loads((folder / 'report.json').read_text(encoding='utf-8'))
     assert manifest['complete'] and not manifest['failures']
     assert manifest['run_count'] == 4 and manifest['recording_count'] == 4
@@ -280,6 +286,7 @@ def test_summary_only_report_uses_cached_run_data_but_exports_no_run_figures(rep
     images=list(root.rglob('*.png'));assert images
     assert not any({'summary_all_runs','summary_by_day',SUPPLEMENTARY} & set(p.relative_to(root).parts) for p in images)
     assert not list(root.rglob('runs'))
+    assert len(list((root/'08_dSNR').glob('*.png'))) == 4
     manifest=json.loads((root/'report.json').read_text(encoding='utf-8'))
     assert manifest['include_run_exports'] is False
     assert all(not s['pngs'] for s in manifest['sources'] if s['section'] in ('s05','s14','s10','s13'))

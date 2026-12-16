@@ -109,6 +109,11 @@ def result_sentence(section_id, summary):
         text = (f'当前 run 全量拟合使用 {n("n_bins")} 个 bin、{n("n_fitted")} 个非常数通道，'
                 f'平均 norm 权重最高的位置组为 Elec# {n("peak_elec_start")}–{n("peak_elec_end")}；'
                 '权重表示模型敏感度，不能直接解释为独立解码贡献')
+    elif section_id == 's16':
+        text = f'{n("trials")} 个有效 trial，{n("blocks")} 个 block，' + (
+            f'dSNR = {_fmt(s["dsnr"], 3)}' if s.get('dsnr') is not None else s.get('reason', '无法估计'))
+    elif section_id == 'x11':
+        text = f'{n("runs")} 个 run 中有 {n("scored")} 个可估计 dSNR'
     elif section_id == 's15':
         text = (f'任务回放包含 {n("samples")} 帧 cursor、{n("trials")} 个 trial 起点，'
                 f'时长 {f("duration_s")} s，{n("gaps")} 处采样缺口；可在任务回放页以 1× 实时播放')

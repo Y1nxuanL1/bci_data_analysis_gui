@@ -37,7 +37,7 @@ from .task_queue import TaskQueue, STATE_LABELS, TERMINAL
 from .widgets import ParamForm, ResultView, open_path, table_view
 
 DEFAULT_OUTPUT = C.TOOL_ROOT / 'output'
-SLOW_SINGLE_SECTIONS = ('s10', 's12', 's11', 's14')
+SLOW_SINGLE_SECTIONS = ('s10', 's12', 's11', 's14', 's16')
 STATUS_TEXT = {'cached': '✓ 已存储', 'missing': '· 未计算', 'running': '… 计算中', 'error': '✗ 失败',
                'unknown': '…', 'invalid': '! 参数', 'queued': '… 已排队'}
 

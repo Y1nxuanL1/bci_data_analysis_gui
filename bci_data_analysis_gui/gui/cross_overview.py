@@ -11,6 +11,7 @@ from ..sections.base import new_figure
 
 # A series is (display label, path into the single-day summary, optional scale).
 PANELS = {
+    's16': [('dSNR value', [('dSNR', ('dsnr',))])],
     's01': [('Trials', [('Complete', ('complete_trials',)), ('Included', ('included_trials',))])],
     's02': [('Electrodes by maximum code', [(str(i), ('channels_by_max_code', str(i))) for i in range(4)]),
             ('Frames by code (%)', [(str(i), ('overall_code_fraction', str(i)), 100) for i in range(4)])],
