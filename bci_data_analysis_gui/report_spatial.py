@@ -70,8 +70,7 @@ def daily_channel_statistics(records_by_run, fields, *, trim_weights):
 
 
 def sites_figure(layout,depths,values,title,*,depth=True,seven=False,limits=(0,1),tuning=None,unit=''):
-    axial = 'axial_distance_um' in layout
-    max_distance = float(np.max(layout['axial_distance_um'])) if axial else 8500
+    axial = depth and 'coordinate' in depths[0]
     fig=Figure(figsize=(max(8.27, .13*max(map(len,title.splitlines()))),11.69));ax=fig.add_axes([.12,.10,.68,.79]);ax.set_facecolor('#d6d4cf')
     cmap=colormaps['hot_r'].with_extremes(bad='#d6d4cf');norm=Normalize(*limits)
     if tuning=='run':cmap=ListedColormap(['white','#c92929']).with_extremes(bad='#d6d4cf');norm=BoundaryNorm([-.5,.5,1.5],2)
@@ -82,8 +81,14 @@ def sites_figure(layout,depths,values,title,*,depth=True,seven=False,limits=(0,1
         order=np.argsort(centres);centres=centres[order];half=(2 if axial else 25) if depth else .5
         edges=np.r_[centres[0]-half,(centres[:-1]+centres[1:])/2,centres[-1]+half]
         image=ax.pcolormesh([col+.5,col+1.5],edges,np.ma.masked_invalid(np.asarray(values)[channels][order,None]),cmap=cmap,norm=norm,shading='flat')
-    ax.set(xlim=(1.5 if seven else .5,8.5),ylim=((-2,max_distance+2) if axial else (-25,8500)) if depth else (.5,128.5),xticks=range(2 if seven else 1,9),xlabel='Shank',ylabel=('Axial distance from site 1 (µm)' if axial else 'Depth (um)') if depth else 'Electrode #')
-    ax.set_yticks((range(0,501,100) if axial else range(0,8500,1000)) if depth else ELECTRODE_SITE_TICKS);ax.spines[['top','right']].set_visible(False)
+    ax.set(xlim=(1.5 if seven else .5,8.5),xticks=range(2 if seven else 1,9),xlabel='Shank',ylabel=('Axial distance from site 1 (µm)' if axial else 'Depth (um)') if depth else 'Electrode #')
+    if depth:
+        distances = [d['depth_um'] for d in depths.values()]
+        ax.set_ylim(min(0, min(distances))-half, max(distances)+half)
+    else:
+        ax.set_yticks(ELECTRODE_SITE_TICKS)
+        ax.set_ylim(.5,128.5)
+    ax.spines[['top','right']].set_visible(False)
     fig.suptitle(title+(' | 7shank' if seven else ''),fontsize=12,y=.905,va="bottom")
     cax=fig.add_axes([.84,.12,.025,.77])
     if tuning in ('run','median'):
@@ -94,10 +99,14 @@ def sites_figure(layout,depths,values,title,*,depth=True,seven=False,limits=(0,1
     add_missing_sites_key(cax, '#d6d4cf')
     return fig
 
-def depth_bins(rows,fields,seven=False,*,stop=8300):
+def depth_bins(rows,fields,seven=False,*,start=0,stop=8300):
     out=[]
-    for left in range(0,stop,100):
-        g=[r for r in rows if (not seven or int(r['shank'])!=1) and is_true(r.get('transmitted',True)) and left<=number(r['depth_um'])<left+100]
+    groups = defaultdict(list)
+    for row in rows:
+        if (not seven or int(row['shank']) != 1) and is_true(row.get('transmitted', True)):
+            groups[number(row['depth_um']) // 100 * 100].append(row)
+    for left in range(start,stop,100):
+        g = groups[left]
         d=dict(depth_center_um=left+50,n_channels=len(g))
         for k in fields:
             v=[number(r.get(k)) for r in g];v=[x for x in v if np.isfinite(x)];d[k]=float(np.mean(v)) if v else np.nan
@@ -108,7 +117,7 @@ def profile_figure(bins,title,*,axial=False):
     fig=Figure(figsize=(12,8),layout='constrained');axes=fig.subplots(2,2)
     for ax,k,color in zip(axes.flat,('vx','vy','norm','event_hz'),('#0072bd','#d95319','#7e2f8e','#388443')):
         ax.plot([r['depth_center_um'] for r in bins],[r[k] for r in bins],color=color,lw=1.7)
-        ax.set(xlim=(0,bins[-1]['depth_center_um']+50),ylim=(0,None),xlabel='Axial distance from site 1 (µm)' if axial else 'Depth (um)',ylabel={'vx':'Mean |wx| / channel','vy':'Mean |wy| / channel','norm':'Mean norm / channel','event_hz':'Binary events / s / channel'}[k]);ax.grid(alpha=.15);ax.spines[['top','right']].set_visible(False)
+        ax.set(xlim=(bins[0]['depth_center_um']-50,bins[-1]['depth_center_um']+50),ylim=(0,None),xlabel='Axial distance from site 1 (µm)' if axial else 'Depth (um)',ylabel={'vx':'Mean |wx| / channel','vy':'Mean |wy| / channel','norm':'Mean norm / channel','event_hz':'Binary events / s / channel'}[k]);ax.grid(alpha=.15);ax.spines[['top','right']].set_visible(False)
     fig.suptitle(title,fontsize=12)
     return fig
 
@@ -118,12 +127,14 @@ def render_report_spatial(work,entries,report,font_percent,send,*,drawings=None)
     relevant=[e for e in entries if e['job']['section'] in ('s05','s14') and any(t in e['record'].get('tables',{}) for t in ('anova_channels','channel_weights'))]
     if not relevant:return dict(status='no spatial tables')
     layout = read_layout(report.get('layout_path') or C.DEFAULT_LAYOUT_XLSX)
-    axial = 'axial_distance_um' in layout
-    depth_path = '' if axial else C.DEFAULT_DEPTH_CSV
+    depth_path = report.get('depth_path') or C.subject_depth_csv(r['path'] for r in report['recordings'])
+    axial = not depth_path
     depths = load_depths(depth_path, layout=layout)
     depth_source = layout['source'] if axial else str(depth_path)
     depth_sha256 = storage.file_digest(depth_source)
-    profile_stop = (int(np.max(layout['axial_distance_um'])) // 100 + 1) * 100 if axial else 8300
+    distances = [d['depth_um'] for d in depths.values()]
+    profile_start = min(0, int(np.floor(min(distances)/100))*100)
+    profile_stop = (int(max(distances)//100)+1)*100
     exported=[];runs={'s05':[],'s14':[]};per_run=[];daily_stats={}
     daily = defaultdict(lambda: defaultdict(lambda: defaultdict(list)))
     by_path = {str(Path(r['path'])): r for r in report['recordings']}
@@ -187,7 +198,7 @@ def render_report_spatial(work,entries,report,font_percent,send,*,drawings=None)
                              stat=stat, limits=(0,upper), unit=weight_unit)
         folder.mkdir(parents=True,exist_ok=True);write(folder/'channel_weight_statistics.csv',data)
         for seven in (False,True):
-            profiles=[depth_bins(r,('vx','vy','norm','event_hz'),seven,stop=profile_stop) for r in runs['s14']]
+            profiles=[depth_bins(r,('vx','vy','norm','event_hz'),seven,start=profile_start,stop=profile_stop) for r in runs['s14']]
             for stat,fn in [('mean',np.mean),('median',np.median)]:
                 bins=[]
                 for i in range(len(profiles[0])):
@@ -231,7 +242,8 @@ def render_report_spatial(work,entries,report,font_percent,send,*,drawings=None)
             daily_manifest.append(dict(section=sid, date=date, runs=sorted(records_by_run), excluded=len(excluded),
                                        data=[str((folder/f'{date}_{name}.csv').relative_to(work))
                                              for name in ('channel_statistics', 'excluded_outliers')]))
-    meta=dict(daily=daily_manifest, daily_outlier_policy='S14 per date/channel/metric: 1.5 IQR fences with four or more finite run values and positive IQR. S05 uses valid tested binary outcomes. Run means carry equal weight.', electrode_position_range=[1,128],layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),depth_path=depth_source,depth_sha256=depth_sha256,shank1_offset_um=None if axial else 106850,depth_coordinate="workbook Y distance from site 1" if axial else "calibrated depth CSV",included_shanks_7shank=list(range(2,9)),s05_successful_recordings=len(runs['s05']),s14_successful_recordings=len(runs['s14']),selected_recordings=len(report['recordings']),pngs=exported,missing_policy='Untransmitted and untested observations excluded; transmitted constant weights retain zero',tuning='Per-run active-channel BH-FDR significance; summary mean/median of 0/1',profiles='100um bins; per-run mean over transmitted channels; binary firing = count(code>0)/(received frames * configured frame duration); cross-run equal weight')
+    offsets = {d['shank']: d['depth_offset_um'] for d in depths.values() if d.get('depth_offset_um')}
+    meta=dict(depth_offsets_um=offsets,daily=daily_manifest, daily_outlier_policy='S14 per date/channel/metric: 1.5 IQR fences with four or more finite run values and positive IQR. S05 uses valid tested binary outcomes. Run means carry equal weight.', electrode_position_range=[1,128],layout_path=layout['source'],layout_sha256=storage.file_digest(layout['source']),depth_path=depth_source,depth_sha256=depth_sha256,shank1_offset_um=None if axial else 0,depth_coordinate="workbook Y distance from site 1" if axial else "calibrated depth CSV",included_shanks_7shank=list(range(2,9)),s05_successful_recordings=len(runs['s05']),s14_successful_recordings=len(runs['s14']),selected_recordings=len(report['recordings']),pngs=exported,missing_policy='Untransmitted and untested observations excluded; transmitted constant weights retain zero',tuning='Per-run active-channel BH-FDR significance; summary mean/median of 0/1',profiles='100um bins; per-run mean over transmitted channels; binary firing = count(code>0)/(received frames * configured frame duration); cross-run equal weight')
     if drawings is not None:
         from .report_drawings import spatial
         spatial(drawings,layout,depths,per_run,daily_stats,weight_unit,send)

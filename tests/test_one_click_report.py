@@ -151,6 +151,16 @@ def test_report_plan_and_queue_keep_one_frozen_report(report_request):
     assert added[0].label == '一键报告 · 2026-11-04_from_2026-11-01_4runs'
 
 
+def test_worker_reports_missing_selected_layout_to_gui(report_request, tmp_path, monkeypatch):
+    request, _ = report_request
+    request['layout_path'] = str(tmp_path / 'missing.xlsx')
+    events = []
+    monkeypatch.setattr(worker, 'emit', lambda event, **values: events.append((event, values)))
+    assert worker.run(request) == 1
+    assert events[0][0] == 'error' and 'missing.xlsx' in events[0][1]['message']
+    assert events[-1] == ('done', {'failures': 1})
+
+
 def seed_cache(request):
     planned, errors = worker.plan(request)
     assert not errors

@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import tempfile
+from contextlib import contextmanager
 
 import numpy as np
 from matplotlib.lines import Line2D
@@ -345,6 +346,7 @@ def assemble_report(report, entries, failures, font_percent, send):
                     analysis_excluded_dates=report.get('analysis_excluded_dates', []),
                     run_filter=report.get('run_filter'),
                     layout_path=report.get('layout_path'), layout_sha256=report.get('layout_sha256'),
+                    depth_path=report.get('depth_path'), depth_sha256=report.get('depth_sha256'),
                     include_run_exports=include_runs,
                     include_supplementary=supplementary,
                     run_axis='configuration_table',
@@ -361,6 +363,14 @@ def assemble_report(report, entries, failures, font_percent, send):
         manifest['run_selection_policy'] = report.get('run_selection_policy', '')
         for key in ('run_trial_counts', 'minimum_run_trials'):
             if key in report:manifest[key] = report[key]
+    @contextmanager
+    def stage(name):
+        try:
+            yield
+        except Exception as exc:
+            failures.append(dict(stage=name, message=str(exc)))
+            send('message', message=f'{name}失败，继续生成其他部分：{exc}')
+
     offline = []
     labels = {str(Path(r['path'])): r for r in report['recordings']}
     try:
@@ -410,7 +420,8 @@ def assemble_report(report, entries, failures, font_percent, send):
                 offline.append(dict(entry, label=selected['label'], date=selected['date']))
         if offline:
             send('message', message='生成离线解码汇总图')
-            _velocity_figure(offline, font_percent, work / CATEGORIES[4])
+            with stage('离线解码汇总图'):
+                _velocity_figure(offline, font_percent, work / CATEGORIES[4])
         unavailable={}
         for item in report.get('skipped', []):
             if item.get('section') and 'valid_blocks' in item:
@@ -419,26 +430,32 @@ def assemble_report(report, entries, failures, font_percent, send):
             destination=work/category;destination.mkdir(parents=True,exist_ok=True)
             storage.write_csv(destination/'unavailable_analyses.csv',rows,['Data unavailable under the unchanged analysis criteria; runs remain in other eligible sections.'])
         from .report_spatial import render_report_spatial
-        manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send, drawings=drawings)
-                               if report['recordings'] else dict(skipped='没有可用 XDF'))
+        with stage('方向调谐与解码权重'):
+            manifest['spatial'] = (render_report_spatial(work, entries, report, font_percent, send, drawings=drawings)
+                                   if report['recordings'] else dict(skipped='没有可用 XDF'))
         from .report_bga import render_daily_bga
-        manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)
-                                 if report['recordings'] else dict(days=[],skipped='没有可用 XDF'))
+        with stage('BGA 通道图'):
+            manifest['bga_daily'] = (render_daily_bga(work,report,font_percent,send,pool=pool)
+                                     if report['recordings'] else dict(days=[],skipped='没有可用 XDF'))
         from .control_comparison import render_comparison
-        manifest['control_comparison'] = render_comparison(work,report,font_percent,send,pool)
+        manifest['control_comparison'] = {}
+        with stage('BPS / TTT 行为对照'):
+            manifest['control_comparison'] = render_comparison(work,report,font_percent,send,pool)
+            if 'excel_error' in manifest['control_comparison']:
+                failures.append(dict(stage='行为统计 Excel', message=manifest['control_comparison']['excel_error']))
         from .report_extra_figures import render_report_extras
-        manifest['supplementary_files'] = render_report_extras(
-            work, report, entries, manifest['sources'], font_percent, send, failures,
-            supplementary=supplementary)
+        manifest['supplementary_files'] = []
+        with stage('补充图与速度统计'):
+            manifest['supplementary_files'] = render_report_extras(
+                work, report, entries, manifest['sources'], font_percent, send, failures,
+                supplementary=supplementary)
         manifest['supplementary_files'].extend(
             path for variant in manifest['control_comparison'].get('variants', {}).values()
             for paths in variant['pngs'].values() for path in paths)
         # Last, because the overview table applies the global figure style.
-        try:
+        with stage('试验设置一览'):
             send('message', message='生成试验设置一览')
             manifest['day_settings'] = render_day_settings(work, report)
-        except Exception as exc:
-            failures.append(dict(stage='试验设置一览', message=str(exc)))
         if drawings is not None:
             from .report_drawings import render_drawings
             send('message', message='生成单日图（individual_runs/绘图）')
@@ -481,10 +498,16 @@ def _run_report(request, run_jobs, send):
     request = dict(request)
     from .core.channels import read_layout
     report = request['report']
-    layout = read_layout(C.DEFAULT_LAYOUT_XLSX) if report['recordings'] else None
+    layout_path = C.report_layout_path(request.get('data_root'), request.get('layout_path'))
+    layout = read_layout(layout_path) if report['recordings'] else None
     if report['recordings'] and (layout is None or 'axial_distance_um' not in layout):
-        raise ValueError(f'一键报告需要最终通道映射表：{C.DEFAULT_LAYOUT_XLSX}')
-    request['layout_path'] = str(C.DEFAULT_LAYOUT_XLSX) if layout is not None else ''
+        raise ValueError(f'请在 GUI 顶栏选择包含 BGA 坐标和轴向距离的最终通道映射表。当前路径：{layout_path}')
+    request['layout_path'] = str(layout_path) if layout is not None else ''
+    report['depth_path'] = C.subject_depth_csv(r['path'] for r in report['recordings'])
+    if report['depth_path']:
+        from .sections.s14_decoder_weights_v1.depth_distribution import load_depths
+        load_depths(report['depth_path'], layout=layout)
+        report['depth_sha256'] = storage.file_digest(report['depth_path'])
     # Single-run sections compute tables only; 单日图 are drawn from the report's results.
     request['report_summary_only']=True
     request['report_run_pool_root']=str(Path(report['root'])/'individual_runs')
@@ -524,7 +547,9 @@ def _run_report(request, run_jobs, send):
         run_jobs(part, receive)
     folder = assemble_report(report, entries, failures, request.get('font_percent', DEFAULT_FONT_PERCENT), progress)
     if failures:
-        send('error', task=task, message=f'报告有 {len(failures)} 项失败，已保存可用 PNG 到 {folder}',
+        first = failures[0]
+        stage = first.get('file') or first.get('section') or first.get('stage', '')
+        send('error', task=task, message=f'报告有 {len(failures)} 项失败。{stage}：{first["message"]}。详见 {folder / "report.json"}',
              folder=str(folder))
     else:
         send('complete', task=task, folder=str(folder), cached=False, seconds=0, skipped=len(report['skipped']))

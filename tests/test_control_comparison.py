@@ -24,6 +24,47 @@ def test_discover_csv_only_days_and_exclude_1116(tmp_path):
     make_run(tmp_path,'20261116',1);c=make_run(tmp_path,'20261123',1)
     assert discover([a/'xdf/test.xdf',c/'xdf/test.xdf'])==[a,b,c]
 
+
+def test_portable_workbook_preserves_four_sheets_and_literal_config(tmp_path, monkeypatch):
+    import zipfile
+    from xml.etree import ElementTree as ET
+    from bci_data_analysis_gui.control_comparison import export_workbook
+
+    monkeypatch.setenv('PATH', '')
+    path = tmp_path / '统计.xlsx'
+    payload = dict(rows=[dict(date='2026-12-14', control='BCI', success_rate=.75, run=1)],
+                   changes=[], method='60 s',
+                   full_config=[dict(config_key='run001', source='task_config.json',
+                                     fields={'CONTROL.TEST': '=1+1', 'MODEL': None})])
+    export_workbook(payload, path)
+    with zipfile.ZipFile(path) as book:
+        assert book.testzip() is None
+        sheets = ET.fromstring(book.read('xl/workbook.xml')).findall('.//{*}sheet')
+        assert [s.get('name') for s in sheets] == ['逐run统计', '历次配置变化', '完整配置对比', '方法与来源']
+        strings = book.read('xl/sharedStrings.xml').decode()
+        assert '=1+1' in strings and 'null（保存值）' in strings
+        assert not ET.fromstring(book.read('xl/worksheets/sheet3.xml')).findall('.//{*}f')
+        assert b'<v>0.75</v>' in book.read('xl/worksheets/sheet1.xml')
+
+def test_failed_excel_keeps_csv_and_links_daily_plots(tmp_path, monkeypatch):
+    from bci_data_analysis_gui import control_comparison as cc
+
+    def fail(*args):
+        raise PermissionError('locked workbook')
+
+    plot = tmp_path / BEHAVIOR / '2026-12-14_BCI_Joystick_BPS_TTT.png'
+    monkeypatch.setattr(cc, 'export_workbook', fail)
+    monkeypatch.setattr(cc, 'export_summary_figures', lambda *a, **kw: [])
+    monkeypatch.setattr(cc, 'export_day_figures', lambda *a, **kw: [plot])
+    monkeypatch.setattr(cc, 'export_report_variants', lambda *a, **kw: {})
+    result = cc.export_comparison(dict(rows=[dict(status='ok')], samples={}), tmp_path, 100)
+    assert result['excel_error'] == 'locked workbook' and 'excel' not in result
+    assert result['by_day_pngs'] == [str(plot.relative_to(tmp_path))]
+    assert (plot.parent / 'run_statistics.csv').is_file()
+    index = (plot.parent / 'index.html').read_text(encoding='utf-8')
+    assert 'run_statistics.csv' in index and cc.WORKBOOK_NAME not in index
+
+
 def test_filtered_report_keeps_explicit_csv_only_run(tmp_path, monkeypatch):
     from bci_data_analysis_gui import control_comparison
 

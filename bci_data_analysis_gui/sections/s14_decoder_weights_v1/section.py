@@ -160,9 +160,8 @@ class DecoderWeights(Section):
         Param('weight_basis', '权重单位', 'choice', 'per_SD', choices=('per_SD', 'per_feature_unit'),
               help='per_SD：输入增加 1 个拟合标准差；per_feature_unit：输入增加 1 Hz 或 1 sqrt(Hz)。'),
         Param('depth_group_size', 'CSV 位置统计分组 / shank', 'int', 16, minimum=1, maximum=128),
-        Param('depth_csv', '通道深度 CSV（留空使用布局表轴向坐标）', 'file', ''),
+        Param('depth_csv', '通道深度 CSV（留空按被试自动选择）', 'file', ''),
         Param('active_depth_bin_um', '有效通道深度 bin / µm', 'float', 100., minimum=1.),
-        Param('shank1_depth_offset_um', 'Shank1 深度修正 / µm（固定106850）', 'float', 106850.),
     )
 
     def run(self, ctx):
@@ -245,10 +244,10 @@ class DecoderWeights(Section):
         if name == 'velocity_kf':
             result.notes.append('KF 图显示稳态输入增益；实际 trial 开始阶段的增益随状态协方差变化。观测矩阵 C 不作为神经到速度的解码权重。')
         from .depth_distribution import append_distribution
-        if ctx.params['depth_csv'] or (ctx.layout and 'axial_distance_um' in ctx.layout):
-            append_distribution(result,ctx.session,path=ctx.params['depth_csv'],layout=ctx.layout,
-                                bin_um=ctx.params['active_depth_bin_um'],
-                                shank1_offset_um=ctx.params['shank1_depth_offset_um'])
+        depth_csv = ctx.params['depth_csv'] or C.subject_depth_csv([ctx.session.recording.path])
+        if depth_csv or (ctx.layout and 'axial_distance_um' in ctx.layout):
+            append_distribution(result,ctx.session,path=depth_csv,layout=ctx.layout,
+                                bin_um=ctx.params['active_depth_bin_um'])
         result.notes.append('深度分布图中的 single unit count 按非零事件通道计数，不代表 spike sorting 后的神经元数。')
         return result
 

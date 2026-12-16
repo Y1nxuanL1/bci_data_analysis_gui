@@ -5,12 +5,13 @@ from pathlib import Path
 import numpy as np
 from matplotlib.figure import Figure
 from matplotlib.ticker import MaxNLocator
+from ... import config as C
 from ...core.channels import read_layout
 
 TITLE = 'Active channel depth distribution'
 
 
-def load_depths(path, shank1_offset_um=106850., *, layout=None):
+def load_depths(path, *, layout=None):
     layout = read_layout() if layout is None else layout
     if not path and layout is not None and 'axial_distance_um' in layout:
         return {ch: dict(channel_0based=ch, shank=int(shank)+1, elec_index=int(site)+1,
@@ -19,18 +20,22 @@ def load_depths(path, shank1_offset_um=106850., *, layout=None):
                 for ch, (site, shank) in enumerate(layout['position'])}
     if layout is None or layout.get('kind') != 'shank_table':
         raise ValueError('深度映射需要最新天枢 Shank 表')
+    corrected = Path(path).name in C.PATHS['depth_csv'].values()
+    kad = Path(path).name == C.PATHS['depth_csv']['keaiduo']
     depths = {}
     with Path(path).open(encoding='utf-8-sig') as f:
-        for row_index, row in enumerate(csv.DictReader(f)):
+        rows = list(csv.DictReader(f))
+        # Only keaiduo Shank 8 has an arbitrary baseline. Use all 128 sites, even if untransmitted.
+        offset8 = -min(float(r['shank8_depth_um']) for r in rows) if kad else 0.
+        for row_index, row in enumerate(rows):
             for shank in range(1,9):
                 ch = int(row[f'shank{shank}_ID'])
                 csv_channel = ch
                 elec_row, plot_column = map(int, layout['position'][ch])
-                if plot_column + 1 != shank:
+                if plot_column + 1 != shank or (corrected and elec_row != row_index):
                     raise ValueError('CSV Shank 与最新 mapping 不一致')
                 raw = float(row[f'shank{shank}_depth_um'])
-                # Confirmed convention: latest Shank1 starts at zero after this fixed correction.
-                offset = 106850. if shank == 1 else 0.
+                offset = offset8 if shank == 8 else 0.
                 if ch in depths or not np.isfinite(raw + offset):
                     raise ValueError('深度 CSV 通道重复或深度非有限')
                 depths[ch] = dict(channel_0based=ch, csv_channel_0based=csv_channel,
@@ -49,7 +54,7 @@ def distribution(ids, maxima, depths, bin_um):
     width = float(bin_um)
     if not np.isfinite(width) or width <= 0:
         raise ValueError('深度分箱宽度必须大于 0')
-    all_depth = np.array([d['depth_um'] for d in depths.values() if d['depth_um'] >= 0])
+    all_depth = np.array([d['depth_um'] for d in depths.values()])
     start = np.floor(all_depth.min()/width)*width
     stop = (np.floor(all_depth.max()/width)+1)*width
     edges = np.arange(start,stop+width*.5,width)
@@ -58,8 +63,6 @@ def distribution(ids, maxima, depths, bin_um):
         depth = depths.get(int(e)-1)
         if depth is None:
             raise ValueError(f'深度 CSV 缺少电极 ID {e}')
-        if depth['depth_um'] < 0:
-            continue
         channel_rows.append(dict(depth, electrode_id=int(e), max_code=int(code), active=bool(code>0)))
     active_depth = [r['depth_um'] for r in channel_rows if r['active']]
     counts, _ = np.histogram(active_depth, bins=edges)
@@ -90,8 +93,8 @@ def figure(bins, label, *, y_max=None, axis_label='Depth (µm)'):
     return fig
 
 
-def append_distribution(result, session, *, path, bin_um=100., shank1_offset_um=106850., layout=None):
-    depths = load_depths(path,shank1_offset_um,layout=layout)
+def append_distribution(result, session, *, path, bin_um=100., layout=None):
+    depths = load_depths(path, layout=layout)
     workbook = not path
     source = layout['source'] if workbook else path
     coordinate = 'Workbook Y distance from site 1 within each shank' if workbook else 'Calibrated depth CSV'
@@ -100,6 +103,9 @@ def append_distribution(result, session, *, path, bin_um=100., shank1_offset_um=
     maxima = np.max(session.counts,axis=0)
     bins, channels = distribution(session.electrode_ids,maxima,depths,bin_um)
     n_active = sum(r['active'] for r in channels)
+    offsets = {d['shank']: d['depth_offset_um'] for d in depths.values() if d.get('depth_offset_um')}
+    if 8 in offsets:
+        coordinate += f" (Shank 8 +{offsets[8]:g} µm)"
     result.add_figure(TITLE,figure(bins,session.label,axis_label='Axial distance from site 1 (µm)' if workbook else 'Depth (µm)'),method=(
         f'Whole loaded recording, {len(session.counts)} received frames; no trial selection or model-coefficient threshold. '
         'Each transmitted channel contributes 1 if any frame has code > 0, otherwise 0; codes 1/2/3 count equally. '
@@ -108,6 +114,6 @@ def append_distribution(result, session, *, path, bin_um=100., shank1_offset_um=
         'single unit count is the requested display label for active-channel count, not spike-sorted neuron count.'),
         data={'depth_bins':bins,'active_channels':channels})
     result.tables.update(active_depth_bins=bins,active_depth_channels=channels)
-    result.summary.update(active_depth_channels=n_active,active_depth_bin_um=bin_um,
+    result.summary.update(active_depth_offsets_um=offsets, active_depth_channels=n_active,active_depth_bin_um=bin_um,
                           active_depth_scope='whole_loaded_recording',active_depth_source=str(source), active_depth_coordinate=coordinate,
-                          active_depth_shank1_offset_um=None if workbook else 106850)
+                          active_depth_shank1_offset_um=None if workbook else offsets.get(1, 0))

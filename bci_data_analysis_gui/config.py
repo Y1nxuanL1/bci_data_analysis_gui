@@ -42,9 +42,47 @@ def resolve_local_data_path(value) -> Path:
 # Never required to exist: the first candidate is shown when none is present.
 DEFAULT_DATA_ROOT = resolve_local_data_path(
     next((p for p in DATA_ROOT_CANDIDATES if p.is_dir()), DATA_ROOT_CANDIDATES[0]))
-CHANNEL_LAYOUT_DIR = _path(PATHS.get('channel_layout_dir'), DEFAULT_DATA_ROOT / 'channel_layout')
+CHANNEL_LAYOUT_DIR = _path(PATHS.get('channel_layout_dir'), TOOL_ROOT / 'channel_layout')
 DEFAULT_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / PATHS['layout_xlsx']
-DEFAULT_DEPTH_CSV = CHANNEL_LAYOUT_DIR / PATHS['depth_csv']
+
+
+def report_layout_path(data_root, selected=''):
+    """Respect explicit layouts. Resolve a missing built-in default on another computer."""
+    path = Path(selected or DEFAULT_LAYOUT_XLSX).expanduser()
+    if path.is_file() or path != DEFAULT_LAYOUT_XLSX:
+        return path
+    for directory in (Path(data_root or '.') / 'channel_layout', LOCAL_DIR / 'channel_layout'):
+        candidate = directory / path.name
+        if candidate.is_file():
+            return candidate
+    return path
+
+
+DEPTH_CSVS = {subject: CHANNEL_LAYOUT_DIR / name for subject, name in PATHS['depth_csv'].items()}
+
+
+def subject_depth_csv(paths):
+    """Resolve one subject for a recording or a homogeneous report selection."""
+    from .core.catalog import run_folder
+
+    subjects = set()
+    for path in map(Path, paths):
+        folder = run_folder(path) or (path.parent.parent if path.parent.name.lower() == 'xdf' else path.parent)
+        try:
+            meta = json.loads((folder / 'session.json').read_text(encoding='utf-8-sig'))
+        except (OSError, ValueError):
+            meta = {}
+        subject = str(meta.get('subject_id') or '').strip().lower().removeprefix('sub-') if isinstance(meta, dict) else ''
+        directory = next((p.name.lower() for p in path.parents if p.name.lower() in DEPTH_CSVS), '')
+        if subject in DEPTH_CSVS and directory and directory != subject:
+            raise ValueError(f'被试目录与 session.json 不一致：{path}')
+        subjects.add(subject if subject in DEPTH_CSVS else directory)
+    if len(subjects) > 1:
+        raise ValueError('深度图不能混合多个被试，请按被试分别生成报告')
+    return str(DEPTH_CSVS.get(next(iter(subjects), ''), ''))
+
+
+
 BGA_SHANK_PROJECTION = CHANNEL_LAYOUT_DIR / PATHS['bga_shank_projection']
 # Earlier built-in defaults, recognised by name so saved preferences upgrade to the current files.
 BASE_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / '天枢3.0_ChannelMap.xlsx'
@@ -52,8 +90,6 @@ _DATED_LAYOUTS = sorted(CHANNEL_LAYOUT_DIR.glob('天枢3.0_ChannelMap[0-9][0-9][
 LEGACY_DEPTH_CSV = CHANNEL_LAYOUT_DIR / '20260917_kad_channel_depth_TS-3.0.csv'
 LEGACY_LAYOUT_XLSX = CHANNEL_LAYOUT_DIR / 'TS-3.0 ChannelMap-4code.xlsx'
 DECODER_SDK_REPO = _path(PATHS.get('decoder_sdk_repo'), TOOL_ROOT.parent / 'bci-decoder-sdk')
-ARTIFACT_NODE = PATHS.get('artifact_node')
-ARTIFACT_NODE_MODULES = PATHS.get('artifact_node_modules')
 OUTPUT_PARENT = PATHS.get('output_parent')
 OUTPUT_DIR_NAME = 'data_analysis_gui_output'
 
@@ -103,13 +139,13 @@ def load_preferences() -> dict:
                 values[key] = str(resolve_local_data_path(values[key]))
         # Upgrade the previous built-in default; retain explicit custom layouts.
         saved = values.get('layout_path', '')
-        if not saved or Path(saved).name.startswith('天枢3.0_ChannelMap') or Path(saved).name == LEGACY_LAYOUT_XLSX.name:
+        if not saved or Path(saved).name.startswith('天枢3.0_ChannelMap') or Path(saved).name in (LEGACY_LAYOUT_XLSX.name, DEFAULT_LAYOUT_XLSX.name):
             values['use_layout'] = True
             values['layout_path'] = str(DEFAULT_LAYOUT_XLSX)
         def upgrade_depth(node):
             if not isinstance(node, dict):
                 return
-            if node.get('depth_csv') and Path(node['depth_csv']).name in (LEGACY_DEPTH_CSV.name, DEFAULT_DEPTH_CSV.name):
+            if node.get('depth_csv') and Path(node['depth_csv']).name in (LEGACY_DEPTH_CSV.name, *PATHS['depth_csv'].values()):
                 node['depth_csv'] = ''
             elif node.get('depth_csv'):
                 node['depth_csv'] = str(resolve_local_data_path(node['depth_csv']))

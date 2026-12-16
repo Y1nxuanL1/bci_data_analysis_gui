@@ -16,7 +16,7 @@ from .core.catalog import RUN_PREFIX
 from .core.run_config import naming_config
 
 TRIAL_THRESHOLD = 50
-SETTINGS_TABLE_VERSION = 'day-settings-table-v1'
+SETTINGS_TABLE_VERSION = 'day-settings-table-v2'
 # 开始 / 结束 / 备注 always stay the last three columns.
 WIDTHS = {'实验编号': .7, '任务': .85, '控制方式': .7, '光标速度': .7, '脑控速度': .7, '停留时间': .7,
           '下一目标': .7, '邻近目标': .7, '辅助速度': .7, 'Trial 成功/总数': 1.0, '成功率': .65,
@@ -113,9 +113,20 @@ def _recordings(info):
     return [str(r.get('original_xdf') or '') for r in info.get('recordings', [])]
 
 
-def _initial_weights(config):
-    decoder = config.get('REALTIME_DECODER', {})
-    return decoder.get('ONLINE_UPDATE', {}).get('INITIAL_WEIGHT_PATHS', {}).get(decoder.get('ACTIVE_MODEL', '').upper(), '')
+def _initial_weights(session, config):
+    """Recorded paths can refer to another computer. Only require a nonblank string."""
+    recorded = session.get('decoder')
+    path = recorded.get('weights_path') if isinstance(recorded, dict) else None
+    if isinstance(path, str) and path.strip():
+        return path.strip()
+    decoder = config.get('REALTIME_DECODER') or {}
+    paths = (decoder.get('ONLINE_UPDATE') or {}).get('INITIAL_WEIGHT_PATHS')
+    model = decoder.get('ACTIVE_MODEL') or ''
+    if isinstance(paths, dict) and model:
+        path = paths.get(model.upper()) or paths.get(model)
+        if isinstance(path, str):
+            return path.strip()
+    return ''
 
 
 def _decoder_source(path, folder, day_runs, data_root):
@@ -130,7 +141,8 @@ def _decoder_source(path, folder, day_runs, data_root):
             if session in [_read(info_path).get('session'), *_read(info_path).get('previous_run_folders', [])]:
                 return f'{date[4:6]}.{date[6:]} run-{_run_number(info_path.parent)} 第{refit}次更新', ''
         return f'{session} 第{refit}次更新', ''
-    name = text.rstrip('/').split('/')[-2] if text.endswith('.pkl') else text.rstrip('/').split('/')[-1]
+    parts = text.rstrip('/').split('/')
+    name = parts[-2] if len(parts) > 1 and text.endswith('.pkl') else parts[-1]
     # exp<N>_..._refit<NNNN>: refit NNNN of the online update in run folder N of the same day.
     if match := re.search(r'exp(\d+)_.*refit(\d+)', name):
         number, refit = int(match[1]), int(match[2])
@@ -142,7 +154,11 @@ def _decoder_source(path, folder, day_runs, data_root):
     if match := re.search(r'_run(\d{3})_', name):
         original = f'run-{match[1]}_eeg'
         # The weights existed before the first run that loaded them, so the source precedes that run.
-        first = next((f for f in day_runs if _initial_weights(_read(f / 'task_config.json')) == path), folder)
+        def uses_weights(f):
+            config = _read(f / 'task_config.json') or _read(f / 'config/task_config.json')
+            return _initial_weights(_read(f / 'session.json'), config).replace('\\', '/') == text
+
+        first = next((f for f in day_runs if uses_weights(f)), folder)
         started = _read(first / 'session.json').get('started_at', '')
         candidates = [f for f in day_runs if f != folder
                       and _read(f / 'session.json').get('started_at', '') < started
@@ -189,9 +205,9 @@ def run_row(folder, day_runs, data_root):
     if grid and fields['grid_rows'] and fields['grid_cols']:
         task = f"Grid {fields['grid_rows']}×{fields['grid_cols']}"
     online = (match['mode'].lower() == 'online') if match else bool(config.get('CONTROL', {}).get('BCI_ENABLED'))
-    decoder = config.get('REALTIME_DECODER', {})
+    decoder = config.get('REALTIME_DECODER') or {}
     decoder_on = decoder.get('ENABLED')
-    update = decoder.get('ONLINE_UPDATE', {})
+    update = decoder.get('ONLINE_UPDATE') or {}
     scale = fields['bci_velocity_scale']
     assist_on = fields['bci_target_assist_enabled'] is True
     pure_assist = online and assist_on and (decoder_on is False or scale == 0)
@@ -230,9 +246,10 @@ def run_row(folder, day_runs, data_root):
     if any('_session-' in x for x in _recordings(info)):
         notes.append('XDF 由多会话录制拆分')
     if online and not pure_assist:
-        per = update.get('MODELS', {}).get(decoder.get('ACTIVE_MODEL', '').upper(), {}).get('BLOCKS_PER_UPDATE')
+        model = (decoder.get('ACTIVE_MODEL') or '').upper()
+        per = ((update.get('MODELS') or {}).get(model) or {}).get('BLOCKS_PER_UPDATE')
         refit = f'每{per} block' if update.get('ENABLED') and per else _switch(update.get('ENABLED'))
-        weights = _initial_weights(config)
+        weights = _initial_weights(session, config)
         source, source_note = _decoder_source(weights, folder, day_runs, data_root)
         if source == '-':
             source = '未记录'
@@ -293,6 +310,9 @@ def settings_figure(rows, title):
     from matplotlib.figure import Figure
 
     widths = list(WIDTHS.values())
+    # Model directory names can be much longer than a resolved run number.
+    col = COLUMNS.index('初始解码器')
+    widths[col] = max([widths[col]] + [.1 * len(row['初始解码器']) for row in rows])
     fig = Figure(figsize=(sum(widths) + .4, 1.12 + .3 * (len(rows) + 1)), dpi=100)
     ax = fig.add_axes([.01, .5 / fig.get_figheight(), .98, (.3 * (len(rows) + 1)) / fig.get_figheight()])
     ax.axis('off')

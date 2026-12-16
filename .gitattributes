@@ -1,3 +1,6 @@
 # Vendored decoder SDK snapshots are verified against their original git blobs;
 # never convert their line endings on checkout (core.autocrlf would otherwise emit CRLF).
 bci_data_analysis_gui/decoders/vendor/** -text
+# Preserve SHA-256 of the shared workbook and subject depth tables.
+channel_layout/** -text
+channel_layout/*.csv whitespace=cr-at-eol

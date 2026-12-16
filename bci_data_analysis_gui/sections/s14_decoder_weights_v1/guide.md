@@ -118,7 +118,7 @@ Channel# 为 XDF 电极 ID 减一。Shank 为 1–8，Electrode # 为工作簿�
 ### 计算公式
 **符号**
 - a：某传输通道在本次加载的整段录制中出现任意 code > 0 时为 1，否则为 0。
-- d：按 CSV Channel ID 对齐最新 mapping 的深度，单位 µm；Shank1→8 顺序不变，Shank1 原始负深度全部加 106850 µm，从 0 到 6350 µm，纳入统计。
+- d：按 CSV Channel ID 对齐最新 mapping 的深度，单位 µm；Shank1→8 顺序不变，按被试选择内置 corrected CSV。仅 keaiduo 的 Shank 8 减去该柄所有位点的最小值（−106850 µm），得到 0–6350 µm。其余通道和 hanhuo 全部位点保留原深度。
 **步骤**
 1. 不按 trial 筛选，从整段已加载的神经计数中计算每通道最大 code。code 1、2、3 均只计作一个有效通道。
 2. 用 XDF electrode ID 减一连接深度 CSV 的 Channel#。未传输通道不计数。

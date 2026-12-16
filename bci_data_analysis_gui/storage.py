@@ -197,7 +197,7 @@ def signature_inputs(section, recordings, criteria, params, layout_path='', *, c
         from .sections.s11_online_vs_offline_v1.model_replay import signature_dependencies
         inputs['online_model_artifacts'] = signature_dependencies(recordings[0], params)
     if section.id == 's14':
-        depth_path = section.resolve_params(params)['depth_csv']
+        depth_path = section.resolve_params(params)['depth_csv'] or C.subject_depth_csv(r.path for r in recordings)
         inputs['channel_depth_csv'] = dict(path=depth_path, sha256=optional_digest(depth_path))
     if section.id == 's15' and recordings:
         from .sections.s15_task_replay_v1.replay import source_files

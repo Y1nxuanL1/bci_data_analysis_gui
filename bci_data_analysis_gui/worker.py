@@ -43,7 +43,9 @@ def plan(request) -> tuple[list[dict], list[dict]]:
     """Resolve each job independently and retain errors with their task IDs."""
     root = Path(request.get('data_root') or '.')
     criteria = TrialFilter.from_dict(request.get('criteria'))
-    layout_path = str(C.DEFAULT_LAYOUT_XLSX) if request.get('report') and C.DEFAULT_LAYOUT_XLSX.is_file() else request.get('layout_path', '')
+    layout_path = request.get('layout_path', '')
+    if request.get('report'):
+        layout_path = str(C.report_layout_path(root, layout_path))
     out, errors = [], []
     pool=None
     if request.get('report_run_pool_root'):
@@ -102,7 +104,13 @@ def plan(request) -> tuple[list[dict], list[dict]]:
 def run(request) -> int:
     if request.get('report'):
         from .reporting import run_report
-        return run_report(request, run_jobs, emit)
+        try:
+            return run_report(request, run_jobs, emit)
+        except Exception as exc:
+            emit('error', task='report:' + request['report']['name'],
+                 message=f'一键报告失败：{exc}', traceback=traceback.format_exc())
+            emit('done', failures=1)
+            return 1
     return run_jobs(request)
 
 

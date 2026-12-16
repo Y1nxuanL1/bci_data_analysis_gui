@@ -451,7 +451,12 @@ class App(tk.Tk):
             messagebox.showerror('筛选参数无效', str(exc))
             return False
         self.save_preferences()
-        request = dict(output_root=str(self.ensure_output()), data_root=self.data_root.get(),
+        try:
+            output = self.ensure_output()
+        except OSError as exc:
+            messagebox.showerror('无法创建输出目录', str(exc))
+            return False
+        request = dict(output_root=str(output), data_root=self.data_root.get(),
                        criteria=criteria.to_dict(), layout_path=self.effective_layout(),
                        font_percent=self.figure_font_percent(),
                        recompute=self.recompute.get(),
@@ -1631,6 +1636,7 @@ class CrossView(ttk.Frame, StatusMixin):
                 report['run_filter'] = run_filter
             report['root'] = str(self.app.output_path() / 'report')
             if self.app.run_jobs(jobs, self._report_event, report=report):
+                self.report_folder = None
                 self.report_status.set(f'报告已排队 · {report["name"]}')
 
         if skip_filter and recordings and date_range is None:

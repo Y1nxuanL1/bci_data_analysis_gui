@@ -39,6 +39,30 @@ def make_run(day, name, *, bci, started, trials, status='complete', blocks=1, xd
     return folder
 
 
+def test_initial_decoder_prefers_session_and_falls_back_to_active_model(tmp_path):
+    day = tmp_path / DAY
+    legacy = {'KF': 'models/legacy/weights.pkl', 'OTHER': 'models/other/weights.pkl'}
+    cases = [
+        ({'weights_path': r'C:\models\recorded\weights.pkl'}, legacy, 'recorded'),
+        ({'weights_path': 'models/current/weights.pkl'}, None, 'current'),
+        ({'weights_path': '  '}, legacy, 'legacy'),
+        (None, legacy, 'legacy'),
+        ({'weights_path': None}, None, '未记录'),
+        ({}, {}, '未记录'),
+    ]
+    for i, (decoder, paths, _) in enumerate(cases, 1):
+        folder = make_run(day, f'run-{i:03d}-Grid-online', bci=True, started=f'10:0{i}:00', trials=2)
+        for name in ('session.json', 'task_config.json'):
+            file = folder / name
+            data = json.loads(file.read_text(encoding='utf-8'))
+            if name == 'session.json':
+                data['decoder'] = decoder
+            else:
+                data['REALTIME_DECODER']['ONLINE_UPDATE']['INITIAL_WEIGHT_PATHS'] = paths
+            file.write_text(json.dumps(data), encoding='utf-8')
+    assert [r['初始解码器'] for r in day_rows(day)] == [expected for _, _, expected in cases]
+
+
 def test_day_rows_list_every_run_in_start_order_with_flags(tmp_path):
     day = tmp_path / DAY
     make_run(day, 'run-001-Grid-offline', bci=False, started='10:00:00', trials=60, xdf=True)
@@ -98,6 +122,40 @@ def test_one_click_report_exports_the_last_day(tmp_path):
     assert result['files'] == [f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.png',
                                f'{CATEGORIES[0]}/X00_00_Day_Settings_{DAY}.csv']
     assert all((work / path).is_file() for path in result['files'])
+
+
+def test_daily_settings_repair_missing_csv(tmp_path):
+    from bci_data_analysis_gui.report_drawings import Drawings, day_settings
+    folder = make_run(tmp_path / DAY, 'run-001-Grid-online', bci=True, started='10:00:00', trials=60)
+    pool = tmp_path / 'pool'
+    for missing in (None, 'deleted', 'empty'):
+        drawings = Drawings(pool, 100)
+        day_settings(drawings, dict(recordings=[], online_behavior_folders=[str(folder)]), lambda *a, **kw: None)
+        assert not drawings.manifest()['failures']
+        png, = drawings.root.rglob('*.png')
+        table = png.with_suffix('.csv')
+        assert table.stat().st_size and len(drawings.drawn) == 1
+        if missing is None:
+            table.unlink()
+        elif missing == 'deleted':
+            table.write_bytes(b'')
+
+
+def test_failed_behavior_export_keeps_settings_and_daily_csv(tmp_path, monkeypatch):
+    from bci_data_analysis_gui import control_comparison, reporting
+    from bci_data_analysis_gui.report_layout import CATEGORIES
+    folder = make_run(tmp_path / DAY, 'run-001-Grid-online', bci=True, started='10:00:00', trials=60)
+    def fail(*args):
+        raise OSError('workbook unavailable')
+    monkeypatch.setattr(control_comparison, 'render_comparison', fail)
+    _, report = reporting.report_plan([], lambda s: s.defaults(), online_behavior_folders=[str(folder)],
+                                      include_run_exports=True)
+    report['root'] = str(tmp_path / 'report')
+    failures = []
+    result = reporting.assemble_report(report, [], failures, 100, lambda *a, **kw: None)
+    assert len(failures) == 1 and failures[0]['message'] == 'workbook unavailable'
+    assert (result / CATEGORIES[0] / f'X00_00_Day_Settings_{DAY}.csv').is_file()
+    assert list((result.parent / 'individual_runs' / '绘图' / CATEGORIES[0]).glob('*.csv'))
 
 
 def test_assist_only_flag_sets_bci_speed_to_zero(tmp_path):

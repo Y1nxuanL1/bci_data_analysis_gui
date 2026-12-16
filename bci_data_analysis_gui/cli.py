@@ -155,7 +155,7 @@ def _report(args, date_range, criteria, params_for):
                                include_run_exports=args.daily_figures)
     report.update(root=str(Path(args.output).resolve() / 'report'), run_filter=run_filter)
     return worker.run(dict(data_root=args.data, output_root=args.output, criteria=criteria.to_dict(),
-                           recompute=args.recompute, report=report,
+                           recompute=args.recompute, report=report, layout_path=args.layout,
                            jobs=[dict(section=s.id, version=s.version, params=p,
                                       recordings=[str(r.path) for r in recs]) for s, recs, p in jobs]))
 

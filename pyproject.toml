@@ -9,6 +9,7 @@ dependencies = [
   "matplotlib>=3.10,<3.12",
   "pyxdf==1.17.5",
   "umap-learn>=0.5.7,<0.6",
+  "xlsxwriter>=3.2,<4",
 ]
 
 [dependency-groups]

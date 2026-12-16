@@ -7,7 +7,7 @@
 
 ## 快速上手
 
-需要 Python 3.11 与 [uv](https://docs.astral.sh/uv/)；导出 Excel 需要 Node（默认自动查找 Codex 自带的 Node）。
+安装 [uv](https://docs.astral.sh/uv/) 后，用以下命令同步 Python 3.11 和锁定依赖。GUI 通过 Python 的 XlsxWriter 导出 Excel，不需要安装 Codex、Node、Microsoft Excel 或单独的解码 SDK。
 
 ```powershell
 git clone https://github.com/Y1nxuanL1/bci_data_analysis_gui.git
@@ -22,18 +22,30 @@ uv run --locked python app.py
 |---|---|---|
 | `data_root_candidates` | `D:/AitBCI/data/keaiduo`、`E:/AitBCI/data/keaiduo` | 数据目录，取第一个存在的；新电脑把本机路径加进来并提交 |
 | `output_parent` | `None` | 结果目录。`None` 时与数据目录并列：`E:/AitBCI/data/keaiduo` → `E:/AitBCI/data_analysis_gui_output/keaiduo` |
-| `channel_layout_dir`、`layout_xlsx` | `<数据目录>/channel_layout/TS3.0_ChannelMap_Final.xlsx` | 电极布局表 |
-| `decoder_sdk_repo`、`artifact_node` 等 | 见 `app.py` 注释 | 一般不用改 |
+| `channel_layout_dir`、`layout_xlsx` | `<项目目录>/channel_layout/TS3.0_ChannelMap_Final.xlsx` | 电极布局表 |
+| `decoder_sdk_repo` | 见 `app.py` 注释 | 仅维护仓库内的 SDK 快照时使用 |
 
-**需要单独准备的文件**：布局表 `TS3.0_ChannelMap_Final.xlsx`（不在仓库里），放到数据目录的 `channel_layout/` 下，
-SHA-256 应为 `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec`
-（PowerShell：`Get-FileHash -Algorithm SHA256 <文件>`）。
+项目的 `channel_layout/` 已包含以下三份参考文件。克隆后只需准备录制数据，可用 `Get-FileHash channel_layout/*` 核对 SHA-256。
+
+| 用途 | 文件 | SHA-256 |
+|---|---|---|
+| 共用布局 | `TS3.0_ChannelMap_Final.xlsx` | `459e3e845b2b6a7adecb15f3d0783fe7c69a78540d4941ffbece22642516ceec` |
+| keaiduo | `20260917_kad_channel_depth_TS-3.0_corrected.csv` | `5fd0b75810680b24883db5f6dcef4911a5d327ee0cd3dc139c07cc672ebbbf11` |
+| hanhuo | `20260918_hh_channel_depth_TS-3.0_corrected.csv` | `c00b22e3d0bf02cf0549343f53f916f682464daef9c016ef402e502c429b5093` |
+
+一键报告 06、07 和单独运行 S14（深度 CSV 留空）按 `session.json` 的 `subject_id` 或被试目录名选择深度表。仅 keaiduo 的 Shank 8 以整根电极最小值为零点（加 106850 µm，范围 0–6350 µm），CSV 原文件不变。其他位点直接使用 CSV 深度。未识别的被试使用工作簿轴向距离。请按被试分别生成报告。
 
 数据目录结构：`<数据目录>/<YYYYMMDD>/run-NNN-<CO8|Grid>-<online|offline>-…/`，其下有 `xdf/`、`trials.csv`、`task_config.json` 等。
 
 ## 一键报告
 
 ### 在 GUI 中
+
+GUI 顶栏可直接选择数据目录、输出目录和布局表。报告优先采用手动选择的布局表。默认表不存在时，还会尝试当前被试数据目录和项目 `.local/` 下的 `channel_layout/TS3.0_ChannelMap_Final.xlsx`。无需复制旧报告、缓存、偏好或采集电脑上的模型文件。
+
+要复现包含单日图和补图的完整导出，请同时勾选「导出单日图」和「导出补充计算图」。主报告的 01 目录默认包含最后一天的设置 PNG 和 CSV，各天设置在 `report/individual_runs/绘图/01_数据及实验范式示意图/`。单日设置的 PNG 或 CSV 缺失或为空时会重新导出。跨电脑重新运行前请关闭正在占用目标 CSV 的程序。
+
+如果只生成了部分报告，GUI 会显示首条失败原因。打开对应的 `report.json`，查看 `failures` 中的阶段、文件和错误，以及 `skipped` 中因记录不足而跳过的内容。
 
 1. 启动后切到顶部的 **跨记录分析 Cross-session**。
 2. 二选一：
@@ -70,7 +82,7 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 | `06_方向调谐_S05`、`07_解码权重_S14` | `mean/`、`median/` 下分 `electrode`、`electrode_7shank`、`depth`、`depth_7shank`；每个文件夹第一张是全部 run 的 `00_all_runs_…`，其后是逐日图。统计 CSV 在分类根目录，逐日 CSV 在 `每日数据/` |
 
 当天没有某类数据（例如没有 CO8）时，这一类会跳过并在 `report.json` 的 `skipped` 中注明。
-`report.json` 记录入选 / 排除的 run（`run_filter`）、数据来源、布局表 SHA-256 和失败项。
+`report.json` 记录入选 / 排除的 run（`run_filter`）、数据来源、布局表和深度表的 SHA-256 及失败项。`spatial_manifest.json` 记录实际应用的深度偏移量（`depth_offsets_um`）。
 每个 run 的计算缓存在 `report/individual_runs/计算/<日期>/<run>/`，再次生成报告时直接复用；单 run 分析只计算表格，不导出原 section 的逐 run 图。
 
 ### 单日图（`individual_runs/绘图`）
@@ -94,6 +106,8 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 `绘图/_meta/index.json` 记录每张图的输入；输入和绘图代码不变的图直接跳过，只补缺失或有变化的图。
 
 ### 试验设置一览（按天）
+
+试验设置一览优先读取 `session.json` 的 `decoder.weights_path`。路径缺失、为空或只有空白时，按当前模型从 `task_config.json` 的 `REALTIME_DECODER.ONLINE_UPDATE.INITIAL_WEIGHT_PATHS` 读取。两处都没有路径时，脑控 run 显示“未记录”。路径可以来自采集电脑，无需在分析电脑上存在。
 
 列出某天全部 run（含中断和不足 50 trial 的 run）的配置、成功率、BPS 与初始解码器来源，导出 PNG + CSV，BPS 与一键报告一致：
 

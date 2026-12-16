@@ -1,7 +1,8 @@
 """CSV-backed control-mode comparison, joined to saved configurations by run identity."""
 from collections import defaultdict
 from pathlib import Path
-import csv, json, math, os, re, shutil, subprocess, tempfile
+import csv, json, math, re
+from .control_comparison_excel import export_workbook
 from . import storage
 from .core.run_config import configured_run_name, naming_config
 from .report_behavior import folder_info, bundle_files, behavior_run_inputs, _compute_run_behavior
@@ -326,30 +327,6 @@ def daily_figure(daily):
                    columns=(['日期', *(f'{label} run 数' for _, label, _ in series)], counts))
     return fig
 
-def export_workbook(payload,path,*,previews=True):
-    """Use the desktop's bundled Artifact Tool; never install dependencies in this repo."""
-    from . import config as C
-    node=C.ARTIFACT_NODE; modules=C.ARTIFACT_NODE_MODULES
-    if not node:
-        candidates=sorted(Path('C:/Program Files/WindowsApps').glob('OpenAI.CodexPrimaryRuntime.*/dependencies/node/bin/node.exe'),reverse=True)
-        if not candidates:
-            found=subprocess.run(['powershell','-NoProfile','-Command',"Get-AppxPackage '*CodexPrimaryRuntime*' | Select-Object -ExpandProperty InstallLocation"],capture_output=True,text=True)
-            candidates=[Path(p.strip())/'dependencies/node/bin/node.exe' for p in found.stdout.splitlines() if p.strip()]
-            candidates=sorted((p for p in candidates if p.is_file()),reverse=True)
-        if not candidates:raise RuntimeError('未找到 Codex bundled Node；在 app.py 的 PATHS 中设置 artifact_node / artifact_node_modules')
-        node=str(candidates[0])
-    modules=modules or str(Path(node).parent.parent/'node_modules')
-    with tempfile.TemporaryDirectory(prefix='bci-config-excel-') as tmp:
-        tmp=Path(tmp);shutil.copy2(Path(__file__).with_name('control_comparison_excel.mjs'),tmp/'build.mjs')
-        subprocess.run(['cmd','/c','mklink','/J',str(tmp/'node_modules'),modules],check=True,capture_output=True)
-        (tmp/'source.json').write_text(json.dumps(storage.jsonable(payload),ensure_ascii=False,allow_nan=False,default=str),encoding='utf-8')
-        try:
-            completed=subprocess.run([node,str(tmp/'build.mjs'),str(tmp/'source.json'),str(Path(path).resolve()),*(['--no-previews'] if not previews else [])],capture_output=True,text=True,timeout=240,encoding='utf-8',errors='replace')
-            if completed.returncode:raise RuntimeError('Excel export failed: '+completed.stderr[-6000:])
-        finally:
-            # Remove the junction itself before TemporaryDirectory cleanup.
-            os.rmdir(tmp/'node_modules')
-
 def render_comparison(work,report,font_percent,send,pool):
     from .core.catalog import run_folder
 
@@ -391,14 +368,19 @@ def export_comparison(payload,work,font_percent,supplementary=False):
     plots = export_summary_figures(payload['rows'], out, font_percent, samples=samples)
     day_plots = export_day_figures(payload['rows'], out, font_percent, samples=samples)
     variants = export_report_variants(payload['rows'], work, font_percent, samples=samples, supplementary=supplementary)
-    write_summary_index(out, plots, day_plots, variants=variants)
-    export_workbook(clean,out/WORKBOOK_NAME,previews=False)
-    return dict(category=CATEGORY,run_count=len(payload['rows']),valid_runs=sum(r['status']=='ok' for r in payload['rows']),
+    result = dict(category=CATEGORY,run_count=len(payload['rows']),valid_runs=sum(r['status']=='ok' for r in payload['rows']),
                 pngs=[str(plot.relative_to(work)) for plot in [*plots, *day_plots]],
                 by_day_pngs=[str(plot.relative_to(work)) for plot in day_plots],
                 variants=variants,
-                excel=str((out/WORKBOOK_NAME).relative_to(work)),method=rolling_bps.method(),
+                method=rolling_bps.method(),
                 daily_method=DAILY_METHOD)
+    try:
+        export_workbook(clean, out / WORKBOOK_NAME)
+        result['excel'] = str((out / WORKBOOK_NAME).relative_to(work))
+    except Exception as exc:
+        result['excel_error'] = str(exc)
+    write_summary_index(out, plots, day_plots, variants=variants, excel='excel' in result)
+    return result
 
 
 def _save_summary_plot(fig, plot, font_percent):
@@ -470,7 +452,8 @@ def export_report_variants(rows, work, font_percent, *, samples, supplementary=F
     return variants
 
 
-def write_summary_index(out, plots, day_plots, *, variants=None):
+def write_summary_index(out, plots, day_plots, *, variants=None, excel=True):
+    download = WORKBOOK_NAME if excel else 'run_statistics.csv'
     summary_links = ''.join(f'<p><a href="{plot.name}">{label}</a></p>'
                             for plot, label in zip(plots, ('全部 run 汇总图', '按日聚合对比图')))
     daily_links = ''.join(f'<li><a href="{plot.name}">{plot.name[:10]}</a></li>'
@@ -486,6 +469,6 @@ def write_summary_index(out, plots, day_plots, *, variants=None):
     )
     (out/'index.html').write_text(
         '<meta charset="utf-8"><h1>脑控与离线摇杆 BPS / TTT</h1>'
-        f'<p><a href="{WORKBOOK_NAME}">下载配置与统计 Excel</a></p>'
+        f'<p><a href="{download}">下载{("配置与统计 Excel" if excel else "逐 run 统计 CSV")}</a></p>'
         f'{summary_links}<h2>每日逐 run 图</h2><ul>{daily_links}</ul>'
         f'<h2>筛选补图</h2><ul>{variant_links}</ul>', encoding='utf-8')

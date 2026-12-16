@@ -10,6 +10,7 @@ import io
 import json
 import math
 import os
+import tempfile
 from pathlib import Path
 
 import numpy as np
@@ -47,20 +48,28 @@ class Drawings:
     def target(self, category, name, sub=None):
         return self.root / category / (sub or '') / name
 
-    def draw(self, category, name, inputs, render, *, sub=None):
+    def draw(self, category, name, inputs, render, *, sub=None, companions=()):
         """render(path) writes the PNG; skipped when the file exists with the same inputs."""
         path = self.target(category, name, sub)
         key = path.relative_to(self.root).as_posix()
         digest = storage.fingerprint(dict(format=FORMAT, code=self.code, inputs=storage.jsonable(inputs)))
-        if not self.refresh and path.is_file() and self.index.get(key) == digest:
+        outputs = [path, *(path.with_suffix(suffix) for suffix in companions)]
+        if (not self.refresh and self.index.get(key) == digest
+                and all(p.is_file() and p.stat().st_size for p in outputs)):
             self.reused.append(key)
             return path
-        path.parent.mkdir(parents=True, exist_ok=True)
         try:
-            path.unlink(missing_ok=True)
-            render(path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            # Write beside the originals. A locked CSV must not erase a good PNG.
+            with tempfile.TemporaryDirectory(dir=path.parent) as tmp:
+                render(Path(tmp) / path.name)
+                for output in outputs:
+                    staged = Path(tmp) / output.name
+                    if not staged.is_file() or not staged.stat().st_size:
+                        raise OSError(f'输出文件缺失或为空：{output}')
+                for output in reversed(outputs):
+                    os.replace(Path(tmp) / output.name, output)
         except Exception as exc:
-            path.unlink(missing_ok=True)
             self.index.pop(key, None)
             self.failures.append(dict(stage='单日图', file=key, message=str(exc)))
             return None
@@ -193,7 +202,8 @@ def day_settings(drawings, report, send):
                        for p in day.rglob('*') if p.is_file() and p.suffix.lower() in ('.json', '.csv', '.ini'))
         send('message', message=f'单日图 · 试验设置一览 {date}')
         drawings.draw(CATEGORIES[0], f'{date}_Day_Settings.png', dict(day=str(day), files=files),
-                      lambda path: export_day_settings(day, path.parent, data_root=day.parent, name=path.stem))
+                      lambda path: export_day_settings(day, path.parent, data_root=day.parent, name=path.stem),
+                      companions=('.csv',))
 
 
 # ------------------------------------------------------------------ 02

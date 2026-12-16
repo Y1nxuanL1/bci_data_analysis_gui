@@ -245,7 +245,7 @@ def test_depth_distribution_uses_whole_run_even_for_a_single_transient_frame(tmp
     finally:
         result.figures[0][1].clear()
 
-def test_shank1_depth_offset_preserves_latest_mapping_order(tmp_path):
+def test_custom_csv_preserves_depth_and_latest_mapping_order(tmp_path):
     from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import load_depths, distribution
     path=write_depth_csv(tmp_path/'depth.csv')
     depths=load_depths(path)
@@ -253,7 +253,7 @@ def test_shank1_depth_offset_preserves_latest_mapping_order(tmp_path):
     for ch,d in depths.items():
         assert d['shank']==int(positions[ch,1])+1
         assert d['elec_index']==int(positions[ch,0])+1
-        assert d['depth_offset_um']==(106850 if d['shank']==1 else 0)
+        assert d['depth_offset_um']==0
         assert d['depth_um']==d['depth_original_um']+d['depth_offset_um']
     shank1=[ch for ch,d in depths.items() if d['shank']==1]
     bins,rows=distribution([ch+1 for ch in shank1],[3]*128,depths,100)
@@ -266,3 +266,29 @@ def test_layout_numbering_bases_preserve_physical_positions(tmp_path):
     np.testing.assert_array_equal(a['position'], b['position'])
     assert a['electrode_index_base'] == 0 and b['electrode_index_base'] == 1
     assert a['row_label'] == b['row_label'] == 'Electrode #'
+
+
+@pytest.mark.parametrize('subject', ['keaiduo', 'hanhuo'])
+def test_s14_automatic_depth_matches_cache_input(tmp_path, subject, monkeypatch):
+    from dataclasses import replace
+    from bci_data_analysis_gui import storage
+    from bci_data_analysis_gui.core.synthetic import make_session
+    from bci_data_analysis_gui.core.filters import TrialFilter
+    from bci_data_analysis_gui.runner import build_context, run_section
+
+    session = make_session(n_blocks=3)
+    session.recording = replace(session.recording, path=tmp_path / subject / 'mock.xdf')
+    monkeypatch.setattr(storage, 'recording_sha', lambda _: 'synthetic')
+    ctx = build_context([session], TrialFilter(), {}, SECTION)
+    inputs = storage.signature_inputs(SECTION, [session.recording], TrialFilter(), ctx.params,
+                                      str(config.DEFAULT_LAYOUT_XLSX))
+    expected = config.DEPTH_CSVS[subject]
+    assert inputs['channel_depth_csv'] == dict(path=str(expected), sha256=storage.file_digest(expected))
+    result = run_section(SECTION, ctx)
+    try:
+        assert result.summary['active_depth_source'] == str(expected)
+        assert result.summary['active_depth_offsets_um'] == ({8: 106850} if subject == 'keaiduo' else {})
+        assert len(result.tables['active_depth_channels']) == len(session.electrode_ids)
+    finally:
+        for _, fig in result.figures:
+            fig.clear()

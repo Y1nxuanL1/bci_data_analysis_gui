@@ -10,7 +10,7 @@ class ControlComparison(Section):
     mode='cross'
     min_recordings=1
     description='所选日期范围的全部正式 run（包含 CSV-only 日期，排除1116），颜色区分控制方式；导出完整配置与统计 Excel。'
-    cache_code_dependencies=('control_comparison.py','control_comparison_excel.mjs','report_behavior.py','sections/s13_online_behavior_v1/rolling_bps.py','core/behavior.py','sections/s13_online_behavior_v1/co8_bps.py')
+    cache_code_dependencies=('control_comparison.py','control_comparison_excel.py','report_behavior.py','sections/s13_online_behavior_v1/rolling_bps.py','core/behavior.py','sections/s13_online_behavior_v1/co8_bps.py')
     def extra_signature_inputs(self, recordings, params):
         from ...control_comparison import source_signature
         return source_signature([r.path for r in recordings])

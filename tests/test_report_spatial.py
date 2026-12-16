@@ -128,3 +128,30 @@ def test_daily_weight_summary_excludes_outlier_after_combining_recordings():
     assert stats['mean'][0,0] == stats['median'][0,0] == 2
     assert counts[0,0] == 4
     assert [(r['run'],r['value']) for r in exclusions] == [('d',100)]
+
+
+def test_subject_depths_keep_all_sites_and_only_zero_keaiduo_shank8():
+    import csv
+    from bci_data_analysis_gui import config as C
+    from bci_data_analysis_gui.sections.s14_decoder_weights_v1.depth_distribution import distribution
+
+    layout = read_layout()
+    for subject, path in C.DEPTH_CSVS.items():
+        depths = load_depths(path, layout=layout)
+        with path.open(encoding='utf-8-sig') as source:
+            for i, row in enumerate(csv.DictReader(source)):
+                for shank in range(1, 9):
+                    ch = int(row[f'shank{shank}_ID'])
+                    assert tuple(layout['position'][ch]) == (i, shank - 1)
+                    expected = 106850 if subject == 'keaiduo' and shank == 8 else 0
+                    assert depths[ch]['depth_um'] == float(row[f'shank{shank}_depth_um']) + expected
+        values = [d['depth_um'] for d in depths.values()]
+        assert (min(values), max(values)) == ((0, 8290) if subject == 'keaiduo' else (850, 9790))
+        bins, rows = distribution(np.arange(1, 1025), np.ones(1024), depths, 100)
+        assert sum(r['single_unit_count'] for r in bins) == 1024
+        assert sum(r['n_channels'] for r in depth_bins(rows, [], stop=9800)) == 1024
+        fig = sites_figure(layout, depths, np.ones(1024), subject)
+        ax = fig.axes[0]
+        assert ax.get_ylim()[0] <= min(values) and ax.get_ylim()[1] >= max(values)
+        assert ax.get_ylabel().startswith('Depth')
+        fig.clear()

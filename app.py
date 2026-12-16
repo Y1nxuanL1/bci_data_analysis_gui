@@ -20,19 +20,18 @@ PATHS = {
     # (E:/AitBCI/data/keaiduo -> E:/AitBCI/data_analysis_gui_output/keaiduo).
     # A path: results go to <output_parent>/<data root folder name>.
     'output_parent': None,
-    # None: <data root>/channel_layout. File names below are relative to this folder.
+    # None: <repository>/channel_layout. File names below are relative to this folder.
     'channel_layout_dir': None,
     'layout_xlsx': 'TS3.0_ChannelMap_Final.xlsx',
-    'depth_csv': '20260917_kad_channel_depth_TS-3.0_corrected.csv',
+    'depth_csv': {
+        'keaiduo': '20260917_kad_channel_depth_TS-3.0_corrected.csv',
+        'hanhuo': '20260918_hh_channel_depth_TS-3.0_corrected.csv',
+    },
     'bga_shank_projection': 'BGA_shank_projection.png',
     # None: <repository>/.local (preferences, exports, SHA-256 cache).
     'local_dir': None,
     # bci-decoder-sdk git checkout used to regenerate and verify vendored snapshots.
     'decoder_sdk_repo': 'E:/AitBCI/bci-decoder-sdk',
-    # Node for Excel export. None: search the bundled Codex runtime.
-    'artifact_node': None,
-    # node_modules for Excel export. None: <node folder>/../node_modules.
-    'artifact_node_modules': None,
 }
 
 
