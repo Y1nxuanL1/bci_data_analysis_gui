@@ -1,8 +1,9 @@
 """Render S16 trial vectors and X11 comparisons without loading XDFs a second time."""
 from pathlib import Path
 
-from . import storage
+from . import config, storage
 from .report_layout import DSNR_CATEGORY
+from .report_dsnr_daily import export_daily_trends
 from .core.style import finish_figure
 from .sections.s16_dsnr_v1.section import vectors
 from .sections.x11_dsnr_v1.section import comparison
@@ -65,4 +66,7 @@ def render_dsnr(work, entries, report, font_percent):
         save(fig, folder/name)
     for name, table in result.tables.items():
         storage.write_csv(folder/(name+'.csv'), table)
-    return dict(result.summary, category=DSNR_CATEGORY, method=result.methods[0], plots=list(names))
+    implant = config.IMPLANT_DATES.get(config.subject_id(records))
+    daily = export_daily_trends(folder, result.tables['dsnr_runs'], save, implant)
+    return dict(result.summary, category=DSNR_CATEGORY, method=result.methods[0],
+                plots=[*names, *daily['views']], daily_lowess=daily)

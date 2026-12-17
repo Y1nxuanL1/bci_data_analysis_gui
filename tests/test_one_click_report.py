@@ -286,7 +286,7 @@ def test_summary_only_report_uses_cached_run_data_but_exports_no_run_figures(rep
     images=list(root.rglob('*.png'));assert images
     assert not any({'summary_all_runs','summary_by_day',SUPPLEMENTARY} & set(p.relative_to(root).parts) for p in images)
     assert not list(root.rglob('runs'))
-    assert len(list((root/'08_dSNR').glob('*.png'))) == 4
+    assert len(list((root/'08_dSNR').glob('*.png'))) == 7
     manifest=json.loads((root/'report.json').read_text(encoding='utf-8'))
     assert manifest['include_run_exports'] is False
     assert all(not s['pngs'] for s in manifest['sources'] if s['section'] in ('s05','s14','s10','s13'))

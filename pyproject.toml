@@ -10,6 +10,7 @@ dependencies = [
   "pyxdf==1.17.5",
   "umap-learn>=0.5.7,<0.6",
   "xlsxwriter>=3.2,<4",
+  "statsmodels>=0.14.4,<0.15",
 ]
 
 [dependency-groups]

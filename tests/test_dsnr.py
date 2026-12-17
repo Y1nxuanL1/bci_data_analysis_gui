@@ -84,8 +84,52 @@ def test_s16_x11_and_report_agree(tmp_path):
     meta = render_dsnr(tmp_path, entries, report, 100)
     assert meta['scored'] == 1
     folder = tmp_path/DSNR_CATEGORY
-    assert len(list(folder.glob('*.png'))) == 4 and len(list(folder.glob('*.pdf'))) == 4
+    assert len(list(folder.glob('*.png'))) == 7 and len(list(folder.glob('*.pdf'))) == 7
     assert len(list((folder/'runs').glob('*.csv'))) == 1
     exported = storage.read_table(folder/'dsnr_runs.csv')[0]
     assert float(exported['dsnr']) == pytest.approx(info['dsnr'])
     assert int(exported['tuned_channels']) == stats['significant_channels']
+
+
+def test_paper_daily_mean_then_lowess_and_mode_split(tmp_path):
+    from statsmodels.nonparametric.smoothers_lowess import lowess as reference
+    from bci_data_analysis_gui.report_dsnr_daily import export_daily_trends, daily_means
+    from datetime import date
+
+    (tmp_path/'task_config.json').write_text('{"CONTROL":{"BCI_ASSIST_ONLY":true}}')
+    rows = [dict(date=f'2026-11-{i:02d}', online=False, dsnr=float(i%4), run_group='legacy')
+            for i in range(1, 24)]
+    rows += [dict(rows[0], online=True, dsnr=5.), dict(rows[0], dsnr=None),
+             dict(rows[0], online=True, dsnr=9., run_group=str(tmp_path))]
+    assert daily_means([]) == []
+    assert daily_means(rows[:2])[1]['dsnr_lowess'] == 2.
+    def check_plot(fig, target):
+        ax = fig.axes[0]
+        assert ax.get_xlabel() == 'Days since implantation'
+        assert ax.lines[0].get_xdata()[0] == 46
+        fig.clear()
+
+    meta = export_daily_trends(tmp_path, rows, check_plot, date(2026, 9, 16))
+    assert meta['implant_date'] == '2026-09-16'
+    assert meta['assist_only'] == [str(tmp_path)]
+    all_rows = storage.read_table(tmp_path/'05_daily_LOWESS_all.csv')
+    offline = storage.read_table(tmp_path/'06_daily_LOWESS_offline.csv')
+    bci = storage.read_table(tmp_path/'07_daily_LOWESS_BCI.csv')
+    assert int(all_rows[0]['days_since_implant']) == 46
+    assert len(all_rows) == 23 and int(all_rows[0]['n_runs']) == 3
+    assert float(all_rows[0]['dsnr_mean']) == 5.
+    assert float(offline[0]['dsnr_mean']) == 1.
+    assert len(bci) == 1 and float(bci[0]['dsnr_mean']) == 5.
+    x = np.arange(23) + date(2026, 11, 1).toordinal()
+    expected = reference([5.] + [i%4 for i in range(2,24)], x, frac=.3)
+    np.testing.assert_allclose([float(r['dsnr_lowess']) for r in all_rows], expected[:,1])
+
+
+@pytest.mark.parametrize('name,day', [('hanhuo', '2026-09-09'), ('keaiduo', '2026-09-16'),
+                                      ('pingtou', '2026-11-13'), ('平头', '2026-11-13')])
+def test_implant_day_zero(tmp_path, name, day):
+    from bci_data_analysis_gui import config
+    from bci_data_analysis_gui.report_dsnr_daily import _day
+
+    subject = config.subject_id([tmp_path/name/'recording.xdf'])
+    assert _day({'date': day}, config.IMPLANT_DATES[subject]) == 0

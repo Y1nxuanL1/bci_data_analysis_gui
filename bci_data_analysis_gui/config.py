@@ -1,6 +1,7 @@
 """Paths, fixed acquisition constants and user preference storage."""
 from __future__ import annotations
 
+from datetime import date
 import importlib.util
 import json
 from pathlib import Path
@@ -61,7 +62,16 @@ def report_layout_path(data_root, selected=''):
 DEPTH_CSVS = {subject: CHANNEL_LAYOUT_DIR / name for subject, name in PATHS['depth_csv'].items()}
 
 
-def subject_depth_csv(paths):
+IMPLANT_DATES = {
+    'hanhuo': date(2026, 9, 9),
+    'keaiduo': date(2026, 9, 16),
+    'pingtou': date(2026, 11, 13),
+}
+_SUBJECTS = {name: name for name in IMPLANT_DATES.keys() | DEPTH_CSVS.keys()}
+_SUBJECTS.update({'憨货': 'hanhuo', '可爱多': 'keaiduo', '平头': 'pingtou'})
+
+
+def subject_id(paths):
     """Resolve one subject for a recording or a homogeneous report selection."""
     from .core.catalog import run_folder
 
@@ -73,13 +83,19 @@ def subject_depth_csv(paths):
         except (OSError, ValueError):
             meta = {}
         subject = str(meta.get('subject_id') or '').strip().lower().removeprefix('sub-') if isinstance(meta, dict) else ''
-        directory = next((p.name.lower() for p in path.parents if p.name.lower() in DEPTH_CSVS), '')
-        if subject in DEPTH_CSVS and directory and directory != subject:
+        subject = _SUBJECTS.get(subject)
+        names = (p.name.lower().removeprefix('sub-') for p in path.parents)
+        directory = next((_SUBJECTS[n] for n in names if n in _SUBJECTS), '')
+        if subject and directory and directory != subject:
             raise ValueError(f'被试目录与 session.json 不一致：{path}')
-        subjects.add(subject if subject in DEPTH_CSVS else directory)
+        subjects.add(subject or directory)
     if len(subjects) > 1:
-        raise ValueError('深度图不能混合多个被试，请按被试分别生成报告')
-    return str(DEPTH_CSVS.get(next(iter(subjects), ''), ''))
+        raise ValueError('不能混合多个被试，请按被试分别生成报告')
+    return next(iter(subjects), '')
+
+
+def subject_depth_csv(paths):
+    return str(DEPTH_CSVS.get(subject_id(paths), ''))
 
 
 
