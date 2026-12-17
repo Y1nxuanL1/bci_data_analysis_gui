@@ -74,6 +74,10 @@ def plan(request) -> tuple[list[dict], list[dict]]:
                 configs = [grid_run_config_path(run_folder(r.path) or r.path.parent) for r in recordings]
                 inputs['report_run_axis'] = dict(version=RUN_AXIS_VERSION,
                                                 configs=[storage.optional_digest(p) for p in configs])
+                from .core.report_assist import STATE_FILES
+                inputs['report_run_axis']['assist_states'] = [
+                    [storage.optional_digest(folder / name) for name in ('session.json', *STATE_FILES)]
+                    for r in recordings if (folder := run_folder(r.path))]
                 lag_by_run = (request.get('report') or {}).get('online_lag_by_run', {})
                 matching_lags = {str(folder): lag_by_run[str(folder)] for r in recordings
                                  if (folder := run_folder(r.path)) and str(folder) in lag_by_run}

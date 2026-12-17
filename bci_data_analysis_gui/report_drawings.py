@@ -24,7 +24,7 @@ BY_DAYS = 'by_days'
 FORMAT = 'daily-drawings-v1'
 DPI = 220
 _CODE = ('report_drawings.py', 'report_bga.py', 'report_spatial.py', 'report_extra_figures.py',
-         'day_settings.py', 'core/style.py', 'core/run_axis.py',
+         'day_settings.py', 'core/report_assist.py', 'core/style.py', 'core/run_axis.py',
          'sections/x01_channel_stability_v1/section.py', 'sections/x02_transmission_stability_v1/section.py')
 
 
@@ -199,10 +199,10 @@ def day_settings(drawings, report, send):
         date = day.name.replace('-', '')
         date = f'{date[:4]}-{date[4:6]}-{date[6:]}'
         files = sorted((p.relative_to(day).as_posix(), p.stat().st_size, p.stat().st_mtime_ns)
-                       for p in day.rglob('*') if p.is_file() and p.suffix.lower() in ('.json', '.csv', '.ini'))
+                       for p in day.rglob('*') if p.is_file() and p.suffix.lower() in ('.json', '.jsonl', '.csv', '.ini'))
         send('message', message=f'单日图 · 试验设置一览 {date}')
         drawings.draw(CATEGORIES[0], f'{date}_Day_Settings.png', dict(day=str(day), files=files),
-                      lambda path: export_day_settings(day, path.parent, data_root=day.parent, name=path.stem),
+                      lambda path: export_day_settings(day, path.parent, data_root=day.parent, name=path.stem, report=True),
                       companions=('.csv',))
 
 

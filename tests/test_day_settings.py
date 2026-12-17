@@ -191,3 +191,54 @@ def test_run_axis_table_labels_zero_bci_speed_as_pure_assist(tmp_path):
     fields, cells = run_columns(rows)
     control, speed = fields.index('控制方式') - 1, fields.index('脑控速度') - 1  # cells omit 日期
     assert [(c[control], c[speed]) for c in cells] == [('脑控', '×2'), ('纯辅助', '×0')]
+
+
+def test_assist_display_scope_and_mixed_report(tmp_path):
+    from bci_data_analysis_gui.core.run_axis import report_run_axes, run_columns
+
+    rows = []
+    for subject, day in [('hanhuo', '20261216'), ('keaiduo', '20261207'), ('keaiduo', '20261208')]:
+        folder = make_run(tmp_path / subject / day, 'run-001-Grid-online', bci=True, started='10:00:00', trials=1)
+        path = folder / 'task_config.json'
+        cfg = json.loads(path.read_text())
+        cfg['CONTROL'].update(BCI_TARGET_ASSIST_ENABLED=True, BCI_TARGET_ASSIST_SPEED=200,
+                              BCI_TARGET_ASSIST_TRIALS=200, BCI_TARGET_ASSIST_DECAY_MODE='block',
+                              BCI_TARGET_ASSIST_DECAY_PER_REFIT=.02)
+        path.write_text(json.dumps(cfg))
+        (folder / 'bci_target_assist_state.json').write_text('{"active":false,"assist_speed":200}')
+        rows.append(dict(run_key=str(folder), date=day, online=True, run='1'))
+    assert '辅助速度' in run_columns(rows)[0]
+    with report_run_axes([]):
+        assert '辅助速度' in run_columns(rows[:2])[0]
+        fields, cells = run_columns(rows[1:])
+        assert fields[-4:] == ['辅助模式', '初始辅助速度', '辅助截止', '最终辅助速度']
+        assert cells[0][-4:] == ['—', '200', '—', '—']
+        assert cells[1][-4:] == ['限次', '200', '200T', '0']
+    _, files = export_day_settings(folder.parent, tmp_path / 'standalone')
+    with files[1].open(encoding='utf-8-sig') as handle:
+        assert '辅助速度' in next(csv.reader(handle))
+
+
+def test_report_assist_decay_and_last_recorded_speed(tmp_path):
+    from bci_data_analysis_gui.core.run_axis import report_run_axes, run_columns
+
+    day = tmp_path / 'keaiduo' / '20261216'
+    folder = make_run(day, 'run-003-CO8-online', bci=True, started='10:00:00', trials=1)
+    path = folder / 'task_config.json'
+    cfg = json.loads(path.read_text())
+    cfg['CONTROL'].update(BCI_TARGET_ASSIST_ENABLED=True, BCI_TARGET_ASSIST_SPEED=90,
+                          BCI_TARGET_ASSIST_DECAY_EVERY_BLOCKS=8, BCI_TARGET_ASSIST_DECAY_PER_BLOCK=.1,
+                          BCI_TARGET_ASSIST_UNTIL_BLOCK=80)
+    path.write_text(json.dumps(cfg))
+    row = dict(run_key=str(folder), date='2026-12-16', online=True, run='3')
+    with report_run_axes([]):
+        assert run_columns([row])[1][0][-1] == '未记录'
+        (folder / 'bci_target_assist_history.jsonl').write_text(
+            '{"active":true,"assist_speed":90}\n{"active":true,"assist_speed":17.999999999999996}\n{')
+        fields, cells = run_columns([row])
+        assert cells[0][-6:] == ['递减', '90', '8B', '10%', '80B', '18']
+    _, files = export_day_settings(day, tmp_path / 'report', report=True)
+    with files[1].open(encoding='utf-8-sig') as handle:
+        saved = next(csv.DictReader(handle))
+    assert '辅助速度' not in saved
+    assert [saved[key] for key in fields[-6:]] == cells[0][-6:]

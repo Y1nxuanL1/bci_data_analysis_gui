@@ -321,7 +321,7 @@ def render_day_settings(work, report):
     if not days:
         return dict(skipped='没有日期文件夹')
     day = max(days, key=lambda folder: folder.name.replace('-', ''))
-    rows, files = export_day_settings(day, Path(work) / CATEGORIES[0], data_root=day.parent)
+    rows, files = export_day_settings(day, Path(work) / CATEGORIES[0], data_root=day.parent, report=True)
     return dict(date=day.name, day_folder=str(day), rows=len(rows),
                 files=[path.relative_to(work).as_posix() for path in files])
 

@@ -14,9 +14,10 @@ import re
 
 from .core.catalog import RUN_PREFIX
 from .core.run_config import naming_config
+from .core.report_assist import assist_cells, assist_columns
 
 TRIAL_THRESHOLD = 50
-SETTINGS_TABLE_VERSION = 'day-settings-table-v2'
+SETTINGS_TABLE_VERSION = 'day-settings-table-v3'
 # 开始 / 结束 / 备注 always stay the last three columns.
 WIDTHS = {'实验编号': .7, '任务': .85, '控制方式': .7, '光标速度': .7, '脑控速度': .7, '停留时间': .7,
           '下一目标': .7, '邻近目标': .7, '辅助速度': .7, 'Trial 成功/总数': 1.0, '成功率': .65,
@@ -306,18 +307,29 @@ def day_rows(day_folder, data_root=None):
     return sorted(rows, key=lambda r: (r['_start'] or '9', order[id(r)]))
 
 
-def settings_figure(rows, title):
+def _report_columns(rows):
+    inputs = [dict(run_key=r['_folder'], online=r['控制方式'] in ('脑控', '纯辅助')) for r in rows]
+    labels, details = assist_columns(inputs)
+    if not labels:
+        return COLUMNS
+    for row, detail in zip(rows, details, strict=True):
+        row.update(zip(labels, assist_cells(labels, detail, row['辅助速度']), strict=True))
+    i = COLUMNS.index('辅助速度')
+    return (*COLUMNS[:i], *labels, *COLUMNS[i+1:])
+
+
+def settings_figure(rows, title, columns=COLUMNS):
     from matplotlib.figure import Figure
 
-    widths = list(WIDTHS.values())
+    widths = [WIDTHS.get(c, max(.8, .16 * len(c))) for c in columns]
     # Model directory names can be much longer than a resolved run number.
-    col = COLUMNS.index('初始解码器')
+    col = columns.index('初始解码器')
     widths[col] = max([widths[col]] + [.1 * len(row['初始解码器']) for row in rows])
     fig = Figure(figsize=(sum(widths) + .4, 1.12 + .3 * (len(rows) + 1)), dpi=100)
     ax = fig.add_axes([.01, .5 / fig.get_figheight(), .98, (.3 * (len(rows) + 1)) / fig.get_figheight()])
     ax.axis('off')
-    cells = [[row[c] for c in COLUMNS] for row in rows]
-    table = ax.table(cellText=cells, colLabels=COLUMNS, colWidths=[w / sum(widths) for w in widths],
+    cells = [[row[c] for c in columns] for row in rows]
+    table = ax.table(cellText=cells, colLabels=columns, colWidths=[w / sum(widths) for w in widths],
                      loc='upper center', cellLoc='center', bbox=[0, 0, 1, 1])
     table.auto_set_font_size(False)
     table.set_fontsize(9)
@@ -332,19 +344,21 @@ def settings_figure(rows, title):
             cell.set_facecolor('#fdecea')
         else:
             cell.set_facecolor('#e6eef9' if rows[r - 1]['控制方式'] == '摇杆' else '#e8f4ea')
-        if c == len(COLUMNS) - 1 and r:
+        if c == len(columns) - 1 and r:
             cell.set_text_props(ha='left')
             cell.PAD = .02
     fig.text(.01, 1 - .12 / fig.get_figheight(), title, ha='left', va='top', fontsize=14, fontweight='bold')
     legend = (f'≥{TRIAL_THRESHOLD} trial（按 trials.csv 总行数）：蓝底 摇杆，绿底 脑控 / 纯辅助；红底：<{TRIAL_THRESHOLD} trial；白底：静息录制；有无神经数据见 XDF 列',
               '光标速度 = POS_SCALE_FACTOR / 0.012；成功率含超时；BPS 为 60 s 活动时间滚动窗口、trial 完成时采样'
               '（Grid: C·log₂N/T；CO8: Neuralink-style），与一键报告一致')
+    if '辅助模式' in columns:
+        legend = (*legend[:-1], legend[-1] + '。辅助速度单位为 px/s，T 表示 trial，B 表示 block，R 表示 refit，递减比例以初始速度为基准，最终速度取末次记录。')
     for i, line in enumerate(legend):
         fig.text(.01, (.3 - .18 * i) / fig.get_figheight(), line, ha='left', va='center', fontsize=9, color='#55534e')
     return fig
 
 
-def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_00_Day_Settings', name=None):
+def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_00_Day_Settings', name=None, report=False):
     """name: file stem (default <prefix>_<day folder name>)."""
     from .core import style
 
@@ -355,15 +369,16 @@ def export_day_settings(day_folder, destination, *, data_root=None, prefix='X00_
 
     with rolling_bps.report_sampling():
         rows = day_rows(day_folder, data_root)
+    columns = _report_columns(rows) if report else COLUMNS
     date = day_folder.name
     stem = destination / (name or f'{prefix}_{date}')
     with stem.with_suffix('.csv').open('w', encoding='utf-8-sig', newline='') as handle:
-        writer = csv.DictWriter(handle, fieldnames=[*COLUMNS, '数据文件夹'])
+        writer = csv.DictWriter(handle, fieldnames=[*columns, '数据文件夹'])
         writer.writeheader()
         for row in rows:
-            writer.writerow({**{c: row[c] for c in COLUMNS}, '数据文件夹': row['_folder']})
+            writer.writerow({**{c: row[c] for c in columns}, '数据文件夹': row['_folder']})
     rest = sum(bool(row.get('_rest')) for row in rows)
     count = f'{len(rows) - rest} runs' + (f' + {rest} 静息录制' if rest else '')
-    fig = settings_figure(rows, f'{date[:4]}.{date[4:6]}.{date[6:]} 试验设置一览 · {count}')
+    fig = settings_figure(rows, f'{date[:4]}.{date[4:6]}.{date[6:]} 试验设置一览 · {count}', columns)
     fig.savefig(stem.with_suffix('.png'), dpi=200, bbox_inches='tight', facecolor='white')
     return rows, [stem.with_suffix('.png'), stem.with_suffix('.csv')]

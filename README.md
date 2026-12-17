@@ -108,6 +108,10 @@ uv run --locked python -m bci_data_analysis_gui.cli --report 2026-11-30 2026-12-
 
 ### 试验设置一览（按天）
 
+仅在一键报告中，含可爱多（keaiduo）2026-12-08 起在线实验的横轴表格和 Day Settings（PNG、CSV）按本表数据展开辅助信息。辅助模式为关闭、固定、限次或递减。有辅助时显示初始辅助速度和最终辅助速度（px/s），有递减时显示递减间隔和单次递减比例（以初始速度为基准），有限制时显示辅助截止。T 代表 trial（200T 为前 200 个 trial），B 代表 block，R 代表 refit。纯辅助仍标在控制方式中。跨日期混排时，早期 run 只在初始辅助速度行保留原辅助速度信息。
+
+配置取自 run 的 `task_config.json` 中的 `CONTROL.BCI_TARGET_ASSIST_*`。最终速度读取 `bci_target_assist_history.jsonl` 最后一条有效状态，缺失时读取 `bci_target_assist_state.json`。已停用显示 0，缺少状态显示“未记录”。未触发上述条件的表格和单独导出的设置表沿用原格式。
+
 试验设置一览优先读取 `session.json` 的 `decoder.weights_path`。路径缺失、为空或只有空白时，按当前模型从 `task_config.json` 的 `REALTIME_DECODER.ONLINE_UPDATE.INITIAL_WEIGHT_PATHS` 读取。两处都没有路径时，脑控 run 显示“未记录”。路径可以来自采集电脑，无需在分析电脑上存在。
 
 列出某天全部 run（含中断和不足 50 trial 的 run）的配置、成功率、BPS 与初始解码器来源，导出 PNG + CSV，BPS 与一键报告一致：

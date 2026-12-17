@@ -8,10 +8,12 @@ import re
 import numpy as np
 from matplotlib.transforms import Bbox
 
+from .report_assist import assist_cells, assist_columns
+
 
 _recordings = ContextVar('report_run_axis_recordings', default=None)
 _lag_by_run = ContextVar('report_run_axis_lag_by_run', default=None)
-RUN_AXIS_VERSION = 'run-config-table-v3'
+RUN_AXIS_VERSION = 'run-config-table-v4'
 ONLINE_LAG_LABEL = '解码延迟'
 
 
@@ -70,11 +72,14 @@ def run_columns(rows):
 
     fields = ['日期', '实验编号', '任务', '控制方式', '光标速度', '脑控速度',
               '停留时间', '下一目标', '邻近目标', '辅助速度']
+    labels, details = assist_columns(rows) if enabled() else ((), [])
+    if labels:
+        fields[-1:] = labels
     optional = [('plot_id', '图编号'), ('count', '有效 trial'), ('fragment', '录制标识')]
     extra = [(key, label) for key, label in optional if any(row.get(key) not in (None, '') for row in rows)]
     fields.extend(label for _, label in extra)
     cells = []
-    for row in rows:
+    for index, row in enumerate(rows):
         run, cursor, bc, dwell, following, nearby, assist = _grid_config_cells(row)
         task = row.get('task', '—')
         online = row.get('online')
@@ -83,7 +88,8 @@ def run_columns(rows):
             # BCI speed 0 (CONTROL.BCI_ASSIST_ONLY or a zero scale): assist alone moves the cursor.
             control = '纯辅助'
         cells.append([run, task, control, cursor, bc if online is True else '—', dwell, following,
-                      nearby, assist, *(row.get(key) or '—' for key, _ in extra)])
+                      nearby, *(assist_cells(labels, details[index], assist) if labels else [assist]),
+                      *(row.get(key) or '—' for key, _ in extra)])
     if lags := lag_cells(rows):
         fields.append(ONLINE_LAG_LABEL)
         for values, lag in zip(cells, lags):
@@ -130,7 +136,8 @@ def table_axis(ax, positions, rows, *, columns=None):
     figure = ax.figure
     # A panel in a grid may only have a fraction of the figure width.
     fraction = ax.get_position(original=True).width
-    width = max(figure.get_figwidth(), .33 * len(rows) / fraction)
+    spacing = .48 if '辅助模式' in fields else .33
+    width = max(figure.get_figwidth(), spacing * len(rows) / fraction)
     figure.set_figwidth(width)
     height = .19 * len(fields) / figure.get_figheight()
     gap = .12 / figure.get_figheight()

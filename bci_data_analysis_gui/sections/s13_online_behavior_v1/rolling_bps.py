@@ -309,7 +309,9 @@ def _grid_date_label(date):
     return f'{value[4:6]}.{value[6:8]}' if len(value) == 8 and value.isdigit() else str(date)
 
 
-def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language, lags):
+def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language, lags, assistance):
+    from ...core.report_assist import assist_cells
+    labels, details = assistance
     from ...core.run_axis import ONLINE_LAG_LABEL, draw_table
 
     fields = ['日期', '实验编号', '光标速度']
@@ -317,22 +319,24 @@ def _grid_run_table(ax, ttt_ax, table, rows, online, show_assist, language, lags
         fields.append('脑控速度')
     fields.extend(['停留时间', '下一目标', '邻近目标'])
     if show_assist:
-        fields.append('辅助速度')
+        fields.extend(labels or ['辅助速度'])
     if language == 'en':
         translations = dict(zip(
             ('日期', '实验编号', '光标速度', '脑控速度', '停留时间', '下一目标', '邻近目标', '辅助速度'),
             ('Date', 'Experiment #', 'Cursor Speed', 'BC Speed', 'Dwell Time', 'Next Target', 'Nearby Target', 'Assist Speed'),
         ))
+        translations.update({'辅助模式': 'Assist Mode', '初始辅助速度': 'Initial Speed', '递减间隔': 'Interval',
+                             '单次递减比例': 'Decay Step', '辅助截止': 'Cutoff', '最终辅助速度': 'Final Speed'})
         fields = [translations[field] for field in fields]
     cells = []
-    for row in rows:
+    for index, row in enumerate(rows):
         run, cursor, bc, dwell, next_target, nearby, assist = _grid_config_cells(row, online=online)
         values = [run, cursor]
         if online:
             values.append(bc)
         values.extend([dwell, next_target, nearby])
         if show_assist:
-            values.append(assist)
+            values.extend(assist_cells(labels, details[index], assist) if labels else [assist])
         cells.append(values)
     if lags:
         fields.append(ONLINE_LAG_LABEL)
@@ -353,7 +357,10 @@ def grid_run_figure(rows, *, online=True, show_assist=None, language='zh'):
     title = 'Online Grid Run Rolling BPS Summary'
     show_assist = online if show_assist is None else show_assist
     lags = lag_cells(rows, online=online)
-    extra_rows = int(online) + int(show_assist) + bool(lags)
+    from ...core import run_axis
+    from ...core.report_assist import assist_columns
+    assistance = assist_columns(rows, online=online) if show_assist and run_axis.enabled() else ((), [])
+    extra_rows = int(online) + (len(assistance[0]) or int(show_assist)) + bool(lags)
     fig = new_figure(max(12, 1.6 + .48*len(rows)), 8.4 + .26*extra_rows)
     bps_ax, ttt_ax, table_ax = fig.subplots(3, 1, sharex=True, gridspec_kw={
         'height_ratios': [3.4, 3.4, 1.55 + .26*extra_rows]})
@@ -397,7 +404,7 @@ def grid_run_figure(rows, *, online=True, show_assist=None, language='zh'):
     bps_ax.set_xlim(-.5, len(rows)-.5)
     for ax in axes:
         ax.tick_params(axis='x', bottom=False, labelbottom=False)
-    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online, show_assist, language, lags)
+    _grid_run_table(bps_ax, ttt_ax, table_ax, rows, online, show_assist, language, lags, assistance)
     fig.suptitle(f'{"Online" if online else "Offline"} Grid · BPS and Time to Target by Run')
     return title, fig
 
